@@ -418,6 +418,8 @@ function App() {
   const [autoJoinTarget, setAutoJoinTarget] = useState("");
   const [autoJoinPassword, setAutoJoinPassword] = useState("");
   const [autoJoinSaving, setAutoJoinSaving] = useState(false);
+  /** 已落盘的地址/密码：失焦提交只在真正变化时 invoke，避免每次失焦都写一遍设置。 */
+  const autoJoinCommittedRef = useRef({ target: "", password: "" });
   /** 「启动游戏自动暂停音乐」：启动完成（输出启动用时）时暂停内置壁纸背景音乐。 */
   const [pauseMusicOnLaunch, setPauseMusicOnLaunch] = useState(true);
   const [pauseMusicOnLaunchSaving, setPauseMusicOnLaunchSaving] = useState(false);
@@ -720,6 +722,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   const [workshopFilters, setWorkshopFilters] = useState<WorkshopFilters>(initialWorkshopFilters);
   const [workshopResponse, setWorkshopResponse] = useState<WorkshopResponse | null>(null);
   const [workshopLoading, setWorkshopLoading] = useState(false);
+  // 最近一次加载失败的错误信息；null = 没有失败或已发起新请求。
+  // 不落在这里就会冒充「准备加载创意工坊...」空态（历史审查 UI-02）。
+  const [workshopError, setWorkshopError] = useState<string | null>(null);
   const workshopRequestId = useRef(0);
   const workshopSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [developerNews, setDeveloperNews] = useState<DeveloperNewsResponse | null>(null);
@@ -2640,6 +2645,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     enabled: boolean,
     targetText: string,
     passwordText: string,
+    announce = true,
   ): Promise<boolean> {
     setAutoJoinSaving(true);
     try {
@@ -2652,11 +2658,16 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (!enabled) {
         setAutoJoinTarget("");
         setAutoJoinPassword("");
+        autoJoinCommittedRef.current = { target: "", password: "" };
+      } else {
+        autoJoinCommittedRef.current = { target: targetText, password: passwordText };
       }
-      showToast(
-        enabled ? "自动加入服务器已开启，下次启动游戏时生效。" : "自动加入服务器已关闭。",
-        "success",
-      );
+      if (announce) {
+        showToast(
+          enabled ? "自动加入服务器已开启，下次启动游戏时生效。" : "自动加入服务器已关闭。",
+          "success",
+        );
+      }
       return true;
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : String(error), "error");
@@ -2664,6 +2675,24 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     } finally {
       setAutoJoinSaving(false);
     }
+  }
+
+  /** 地址/密码失焦或回车时提交：与全站其它设置的即时保存对齐（成功静默，失败 toast）。 */
+  function commitAutoJoinEdits() {
+    if (!autoJoinEnabled || autoJoinSaving) {
+      return;
+    }
+    const { target, password } = autoJoinCommittedRef.current;
+    if (autoJoinTarget === target && autoJoinPassword === password) {
+      return;
+    }
+    // 后端要求开启状态必须有合法地址；空地址时保持不落盘，引导在开关处提示。
+    if (!autoJoinTarget.trim()) {
+      return;
+    }
+    // 之前没落过地址 = 这次提交是「开启」的临门一脚，给一次成功确认；之后的编辑静默。
+    const firstEnable = !target.trim();
+    void saveAutoJoinSettings(true, autoJoinTarget, autoJoinPassword, firstEnable);
   }
 
   /** 光影包页点「配置」：默认不接管，先弹框说明并征得同意才打开配置面板。 */
@@ -3186,6 +3215,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setAutoJoinEnabled(Boolean(settingsResult.value.autoJoinEnabled));
           setAutoJoinTarget(settingsResult.value.autoJoinTarget ?? "");
           setAutoJoinPassword(settingsResult.value.autoJoinPassword ?? "");
+          autoJoinCommittedRef.current = {
+            target: settingsResult.value.autoJoinTarget ?? "",
+            password: settingsResult.value.autoJoinPassword ?? "",
+          };
           setAggressiveMemoryClean(Boolean(settingsResult.value.aggressiveMemoryClean));
           setBackgroundPath(settingsResult.value.backgroundPath);
           setWallpaperEffectSettings(normalizeWallpaperEffectSettings(settingsResult.value.wallpaperEffect));
@@ -4741,6 +4774,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   }
 
   async function deleteShaderpack(name: string) {
+    // ZIP 直接从磁盘删除且不经回收站，与其它破坏性操作对齐先确认（历史审查 UI-11）。
+    const confirmed = await askConfirm(
+      "删除光影包",
+      `确定删除光影包「${name}」吗？\n\nZIP 文件会从存档目录的 viewpoint-shaderpacks 文件夹中删除，此操作无法恢复。`,
+      { danger: true, okLabel: "删除" },
+    );
+    if (!confirmed) return;
     setDeletingShaderpack(name);
     try {
       await invoke("delete_viewpoint_shaderpack", { name });
@@ -5883,6 +5923,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function loadWorkshop(filters: WorkshopFilters) {
     const requestId = ++workshopRequestId.current;
     setWorkshopLoading(true);
+    setWorkshopError(null);
     try {
       const response = await invoke<WorkshopResponse>("browse_workshop", {
         filters: {
@@ -5897,11 +5938,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       });
       if (requestId === workshopRequestId.current) {
         setWorkshopResponse(response);
+        setWorkshopError(null);
       }
     } catch (error: unknown) {
       if (requestId === workshopRequestId.current) {
-        showToast(error instanceof Error ? error.message : String(error), "error");
+        const message = error instanceof Error ? error.message : String(error);
+        showToast(message, "error");
         setWorkshopResponse(null);
+        setWorkshopError(message);
       }
     } finally {
       if (requestId === workshopRequestId.current) {
@@ -5965,7 +6009,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
   async function openWorkshopLink(link: ModWorkshopLink) {
     try {
-      showToast("正在打开 Steam 创意工坊资源。", "info");
+      // Steam 窗口马上会自己弹出，动作自明；诊断级只在开发者模式上屏。
+      showToast("正在打开 Steam 创意工坊资源。", "debug");
       await openUrl(link.url);
       return;
     } catch {
@@ -7050,7 +7095,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </HStack>
           ))
         ) : (
-          <EmptyState text="光影包目录中暂无 ZIP 文件。" />
+          <EmptyState text="光影包目录中还没有 ZIP 文件——把下载好的光影包拖进上方虚线框，或点「选择 ZIP 文件」导入。" />
         )}
       </Stack>
     </MediaPanel>
@@ -7334,6 +7379,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 totalPages={workshopResponse.meta.totalPages}
               />
             </>
+          ) : workshopError ? (
+            <Stack align="center" gap="3" py="6">
+              <EmptyState text={`创意工坊加载失败：${workshopError}`} />
+              {/* 错误 toast 只停 8 秒，重试入口必须常驻，否则失败态看起来像一直在加载。 */}
+              <Button onClick={() => void loadWorkshop(workshopFilters)} size="sm" variant="outline">
+                重试
+              </Button>
+            </Stack>
           ) : (
             <EmptyState text="准备加载创意工坊..." />
           )}
@@ -8451,7 +8504,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               if (autoJoinTarget.trim()) {
                 void saveAutoJoinSettings(true, autoJoinTarget, autoJoinPassword);
               } else {
-                showToast("请填写服务器地址后点「保存设置」完成开启。", "info");
+                showToast("请先在下方填写服务器地址，填好失焦或回车即保存生效。", "notice");
               }
             }}
           >
@@ -8472,6 +8525,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 width="220px"
                 value={autoJoinTarget}
                 onChange={(event) => setAutoJoinTarget(event.currentTarget.value)}
+                onBlur={commitAutoJoinEdits}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
                 placeholder="1.2.3.4:16261"
                 disabled={autoJoinSaving}
               />
@@ -8486,23 +8545,16 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 width="220px"
                 value={autoJoinPassword}
                 onChange={(event) => setAutoJoinPassword(event.currentTarget.value)}
+                onBlur={commitAutoJoinEdits}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
                 placeholder="留空 = 用收藏夹保存的密码"
                 disabled={autoJoinSaving}
               />
             </SettingsRow>
-            <HStack className="pz-settings-row" p="4" gap="2" justify="flex-end">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={autoJoinSaving}
-                loading={autoJoinSaving}
-                onClick={() =>
-                  void saveAutoJoinSettings(autoJoinEnabled, autoJoinTarget, autoJoinPassword)
-                }
-              >
-                保存设置
-              </Button>
-            </HStack>
           </>
         ) : null}
       </SettingsSection>
@@ -9066,10 +9118,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               >
                 检查当前版本
               </Button>
-              <HintDot
-                label="保存版本说明"
-                text={"「完整保存」把当前文件全部复制一份，占空间但最稳；「保存变化」只记录和上次不同的文件，省空间。都在后台进行，进度见下方。\n\n装了 PZ Optimization 时，还原前会自动卸载、完成后重新安装；想保留原版状态请先到「支持库」卸载。"}
-              />
               <Menu.Root positioning={{ placement: "bottom-end" }}>
                 <Menu.Trigger asChild>
                   <Button
@@ -9112,6 +9160,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   </Menu.Positioner>
                 </Portal>
               </Menu.Root>
+              <HintDot
+                label="保存版本说明"
+                text={"「完整保存」把当前文件全部复制一份，占空间但最稳；「保存变化」只记录和上次不同的文件，省空间。都在后台进行，进度见下方。\n\n装了 PZ Optimization 时，还原前会自动卸载、完成后重新安装；想保留原版状态请先到「支持库」卸载。"}
+              />
             </HStack>
           </Box>
 

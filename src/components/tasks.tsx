@@ -113,7 +113,7 @@ export function NotificationConsole({
         <Box flex="1" minW="220px">
           <Text color="gray.900" fontSize="sm" fontWeight="700">通知记录</Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            本次运行产生的所有通知，包括简单模式下被隐藏的信息/成功提示。
+            本次运行产生的所有通知；「诊断」级只在开发者模式上屏，其余立即显示。
           </Text>
         </Box>
         <HStack gap="2">
@@ -313,13 +313,15 @@ export function TaskCenterPanel({
                         className={[
                           "pz-download-progress",
                           "pz-task-progress",
-                          task.kind === "memory-clean" ? "pz-task-progress-indeterminate" : "",
+                          // 没有总量的任务（内存清理、未知大小的下载、按步进行的版本操作）
+                          // 一律走来回扫动，不画假的 35%（历史审查 UI-18）。
+                          percent === null ? "pz-task-progress-indeterminate" : "",
                         ]
                           .filter(Boolean)
                           .join(" ")}
                         role="progressbar"
                       >
-                        <Box as="span" style={{ width: percent !== null ? percent + "%" : "35%" }} />
+                        <Box as="span" style={percent !== null ? { width: percent + "%" } : undefined} />
                       </Box>
                       <Text color="gray.500" fontSize="xs" mt="1">
                         {task.kind === "memory-clean"

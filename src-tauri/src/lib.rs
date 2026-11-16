@@ -28,6 +28,9 @@ mod versioning;
 mod workshop;
 mod auto_join;
 pub(crate) use auto_join::*;
+// 左下角 build 编号水印：纯 Windows 绘制，无命令暴露；开关与内容见 build-stamp.toml。
+#[cfg(windows)]
+mod build_stamp;
 mod backgrounds;
 pub(crate) use backgrounds::*;
 mod fast_launch;
@@ -3504,6 +3507,16 @@ pub fn run() {
                     .is_some_and(|settings| settings.aggressive_memory_clean),
             );
             memclean::start_silent_loop(app.handle().clone());
+
+            // 左下角 build 编号水印：编译期由 build-stamp.toml 控制开关与内容，
+            // 关闭时 init 直接返回，零开销。
+            #[cfg(windows)]
+            {
+                use tauri::Manager;
+                if let Some(window) = app.get_webview_window("main") {
+                    build_stamp::init(&window);
+                }
+            }
 
             // 上次离线启动留下的创意工坊映射：启动器一重启就清掉，避免 Steam 模式
             // 重复加载工坊模组、模组页出现重复条目。游戏还在跑时联接可能被占用，

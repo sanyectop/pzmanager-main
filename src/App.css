@@ -118,7 +118,10 @@
   --pz-shadow-menu: 0 12px 30px rgba(26, 32, 44, 0.18);
   --pz-shadow-dialog: 0 18px 48px rgba(26, 32, 44, 0.25);
   --pz-shadow-modal: 0 24px 70px rgba(7, 11, 28, 0.32);
-  --pz-ring-accent: 0 0 0 3px rgba(66, 153, 225, 0.2);
+  /* 键盘焦点环（button:focus-visible）。旧值 20% 透明度合成后对比度只有 1.2:1，
+     Tab 导航基本不可见（历史审查 UI-03）；现值 = accent-strong #2b6cb0 @ 85%，
+     白底合成后 ≈4:1，满足 WCAG 指示器 ≥3:1，又保留一点透明度不至于生硬。 */
+  --pz-ring-accent: 0 0 0 3px rgba(43, 108, 176, 0.85);
   --pz-ring-warning: 0 0 0 3px rgba(214, 158, 46, 0.16);
   --pz-ring-success: 0 0 0 3px rgba(56, 161, 105, 0.16);
   --pz-highlight: rgba(255, 255, 255, 0.74);
@@ -3492,6 +3495,11 @@ body {
   background: var(--pz-danger);
 }
 
+/* 诊断级：只在开发者模式上屏（见 developerMode.ts），用最弱的中性灰与 info 区分。 */
+.pz-toast-debug .pz-toast-indicator {
+  background: var(--pz-text-subtle);
+}
+
 .pz-toast-message {
   min-width: 0;
   flex: 1;
@@ -5044,7 +5052,7 @@ body {
   height: 5px;
 }
 
-/* 内存清理没有可预期的总量，进度条用来回扫动的形式表示“正在进行”。 */
+/* 没有可预期总量的任务（内存清理、未知大小的下载等）进度条用来回扫动表示“正在进行”。 */
 .pz-task-progress-indeterminate > span {
   width: 35%;
   animation: pz-task-progress-sweep 1.2s var(--pz-ease-out) infinite;

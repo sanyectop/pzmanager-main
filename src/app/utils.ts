@@ -150,11 +150,29 @@ export function formatWorkshopDate(timestamp: number): string {
 }
 
 export function notificationKindLabel(kind: ToastKind): string {
-  return kind === "success" ? "成功" : kind === "error" ? "错误" : "信息";
+  return kind === "success"
+    ? "成功"
+    : kind === "error"
+      ? "错误"
+      : kind === "notice"
+        ? "提示"
+        : kind === "debug"
+          ? "诊断"
+          : "信息";
 }
 
-export function notificationKindPalette(kind: ToastKind): "green" | "red" | "blue" {
-  return kind === "success" ? "green" : kind === "error" ? "red" : "blue";
+export function notificationKindPalette(
+  kind: ToastKind,
+): "green" | "red" | "blue" | "orange" | "gray" {
+  return kind === "success"
+    ? "green"
+    : kind === "error"
+      ? "red"
+      : kind === "notice"
+        ? "orange"
+        : kind === "debug"
+          ? "gray"
+          : "blue";
 }
 
 export function taskStatusLabel(status: TaskStatus): string {
