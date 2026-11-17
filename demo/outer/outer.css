@@ -1,0 +1,548 @@
+/* 演示外层：模糊壁纸桌面 + 固定尺寸窗口（iframe 承载真实前端）。 */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #101418;
+  font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.demo-stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* 壁纸模糊层：外扩一圈避免模糊后露边；filter 让它成为独立堆叠上下文，
+   内部 .pz-seasonal-wallpaper 的 z-index:-1 不会跑到页面底下去。 */
+.demo-bg {
+  position: absolute;
+  inset: -70px;
+  filter: blur(30px) brightness(0.72) saturate(1.18);
+  transform: scale(1.05);
+  pointer-events: none;
+}
+
+.demo-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 窗口：默认固定为启动器最小窗口尺寸 840×560（src-tauri/tauri.conf.json）。 */
+.demo-window {
+  position: relative;
+  width: 840px;
+  height: 560px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #edf2f7;
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.55),
+    0 4px 18px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.16);
+  transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease;
+}
+
+.demo-window.is-maximized {
+  width: 1120px;
+  height: 720px;
+}
+
+.demo-window iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* 悬浮窗：绝对定位 + 整体缩放（拖动坐标按屏幕像素，内容按自然尺寸布局）。 */
+.demo-float {
+  position: absolute;
+  transform-origin: top left;
+  will-change: transform;
+}
+
+.demo-float .demo-window {
+  width: 100%;
+  height: 100%;
+}
+
+/* 启动器拖动时的全屏捕获层：iframe 会吞掉跨边界鼠标移动，用它接管。 */
+.demo-drag-capture {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  cursor: grabbing;
+}
+
+.demo-restore-game {
+  left: 16px;
+  bottom: 64px;
+  background: #2d7d46;
+}
+
+.demo-restore {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 10;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background: #4a9ae8;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.demo-closed {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 20, 24, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.demo-closed-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 36px 44px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #4a9ae8;
+  user-select: none;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+
+.demo-closed-brand {
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.demo-closed-suffix {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.demo-closed-note {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #8aa8c4;
+}
+
+.demo-closed-reopen {
+  margin-top: 14px;
+  padding: 8px 22px;
+  border: none;
+  border-radius: 8px;
+  background: #4a9ae8;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ================= Win11 样式游戏窗口 ================= */
+
+.gw-window {
+  width: 880px;
+  height: 480px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #191919;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.6),
+    0 2px 10px rgba(0, 0, 0, 0.4);
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.gw-window.is-maximized {
+  width: 1080px;
+  height: 620px;
+}
+
+.gw-titlebar {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  flex: 0 0 32px;
+  background: #202020;
+  color: #ffffff;
+  user-select: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.gw-titlebar:active {
+  cursor: grabbing;
+}
+
+.gw-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 12px;
+  border-radius: 3px;
+  background: #2d7d46;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.gw-title {
+  font-size: 12px;
+  color: #e8e8e8;
+}
+
+.gw-titlebar-spacer {
+  flex: 1;
+}
+
+.gw-view-toggle {
+  height: 22px;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #d6d6d6;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gw-view-toggle:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.gw-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #e8e8e8;
+  cursor: pointer;
+}
+
+.gw-caption:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.gw-caption-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.gw-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- 覆盖层加载界面（复刻 overlay-dll/ui.rs） ---- */
+
+.gw-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.gw-overlay-mem {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(320px, 60%, 900px);
+}
+
+.gw-overlay-mem-track {
+  position: relative;
+  height: 18px;
+  border: 1px solid currentColor;
+}
+
+.gw-overlay-mem-fill {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  transition: width 0.4s linear;
+}
+
+.gw-overlay-mem-label {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.gw-overlay-center {
+  position: absolute;
+  top: calc(50% - 70px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gw-overlay-logo {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 56px;
+  letter-spacing: 0.01em;
+}
+
+.gw-overlay-separator {
+  width: clamp(160px, 30%, 450px);
+  height: 3px;
+  margin-top: 6px;
+}
+
+.gw-overlay-brand {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 36px;
+}
+
+.gw-overlay-spinner-wrap {
+  margin-top: 34px;
+  height: 24px;
+}
+
+.gw-overlay-spinner {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border: 2px solid;
+  animation: gw-spin 0.5s infinite;
+}
+
+.gw-overlay-spinner span {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+}
+
+.gw-overlay-spinner span:nth-child(1) { left: -3px; top: -3px; }
+.gw-overlay-spinner span:nth-child(2) { right: -3px; top: -3px; }
+.gw-overlay-spinner span:nth-child(3) { right: -3px; bottom: -3px; }
+.gw-overlay-spinner span:nth-child(4) { left: -3px; bottom: -3px; }
+
+@keyframes gw-spin {
+  0% { transform: rotate(0deg); }
+  30% { transform: rotate(90deg); }
+  100% { transform: rotate(90deg); }
+}
+
+.gw-overlay-lines {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 76px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0.92;
+}
+
+.gw-overlay-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gw-overlay-progress {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(320px, 55%, 900px);
+}
+
+.gw-overlay-progress-label {
+  text-align: center;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.gw-overlay-progress-track {
+  height: 10px;
+}
+
+.gw-overlay-progress-fill {
+  height: 100%;
+  transition: width 0.4s linear;
+}
+
+/* ---- 假控制台 ---- */
+
+.gw-console {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 10px 14px;
+  background: #0c0c0c;
+  color: #cccccc;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.gw-console-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.gw-console-line.is-zb {
+  color: #7fd67f;
+}
+
+.gw-console-line.is-overlay {
+  color: #6fc3df;
+}
+
+/* ---- 进入游戏：假主菜单 ---- */
+
+.gw-menu {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(60, 70, 60, 0.5), transparent 60%),
+    linear-gradient(180deg, #101418 0%, #1a2026 55%, #0c0f12 100%);
+  color: #d8dde2;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.gw-menu-badge {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(127, 214, 127, 0.4);
+  background: rgba(45, 125, 70, 0.22);
+  color: #9fe09f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gw-menu-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #57c957;
+  animation: gw-pulse 1.6s infinite;
+}
+
+@keyframes gw-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.gw-menu-time {
+  font-weight: 400;
+  color: #b9c4b9;
+}
+
+.gw-menu-logo {
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #cfd6dd;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.7);
+}
+
+.gw-menu-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #7d8894;
+}
+
+.gw-menu-list {
+  margin-top: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 240px;
+}
+
+.gw-menu-item {
+  padding: 7px 14px;
+  border: none;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: #b9c2cc;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gw-menu-item:hover {
+  border-left-color: #57c957;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+/* ---- 崩溃画面 ---- */
+
+.gw-crashed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: linear-gradient(180deg, #1a0f10 0%, #120a0b 100%);
+  color: #e0c9c9;
+  font-family: "Segoe UI", Arial, sans-serif;
+  text-align: center;
+}
+
+.gw-crashed-title {
+  font-size: 30px;
+  font-weight: 800;
+  color: #e88;
+}
+
+.gw-crashed-reason {
+  font-size: 14px;
+}
+
+.gw-crashed-message {
+  max-width: 640px;
+  font-size: 12px;
+  color: #a89090;
+  white-space: pre-wrap;
+}

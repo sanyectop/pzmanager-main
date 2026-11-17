@@ -1,4 +1,4 @@
 # 窗口左下角 build 编号水印：编译前手动改这里，重新编译（npm run tauri:dev / tauri:build）后生效。
 # enabled = false 时不绘制任何东西；text 原样显示（左 4px、下 4px 边距，左对齐，单行）。
 enabled = true
-text = "dev 1794501007"
+text = "build 20261116 Youth Science and Technology Competition ver of Neijiang,Sichuan,China."

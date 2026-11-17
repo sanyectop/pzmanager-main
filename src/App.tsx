@@ -420,6 +420,8 @@ function App() {
   const [autoJoinSaving, setAutoJoinSaving] = useState(false);
   /** 已落盘的地址/密码：失焦提交只在真正变化时 invoke，避免每次失焦都写一遍设置。 */
   const autoJoinCommittedRef = useRef({ target: "", password: "" });
+  /** 自动加入服务器的落盘串行化：连续两次失焦/开关切换不会互相覆盖，也不丢最后一次修改。 */
+  const autoJoinSaveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   /** 「启动游戏自动暂停音乐」：启动完成（输出启动用时）时暂停内置壁纸背景音乐。 */
   const [pauseMusicOnLaunch, setPauseMusicOnLaunch] = useState(true);
   const [pauseMusicOnLaunchSaving, setPauseMusicOnLaunchSaving] = useState(false);
@@ -2677,22 +2679,41 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
   }
 
+  /** 自动加入服务器的所有落盘都走这条队列：串行执行，最后一次修改一定生效。 */
+  function queueAutoJoinSave(
+    enabled: boolean,
+    targetText: string,
+    passwordText: string,
+    announce = true,
+  ) {
+    autoJoinSaveChainRef.current = autoJoinSaveChainRef.current
+      .catch(() => undefined)
+      .then(() => saveAutoJoinSettings(enabled, targetText, passwordText, announce));
+  }
+
   /** 地址/密码失焦或回车时提交：与全站其它设置的即时保存对齐（成功静默，失败 toast）。 */
   function commitAutoJoinEdits() {
-    if (!autoJoinEnabled || autoJoinSaving) {
+    if (!autoJoinEnabled) {
       return;
     }
     const { target, password } = autoJoinCommittedRef.current;
     if (autoJoinTarget === target && autoJoinPassword === password) {
       return;
     }
-    // 后端要求开启状态必须有合法地址；空地址时保持不落盘，引导在开关处提示。
+    // 后端要求开启状态必须有合法地址。用户把原本有效的地址清空时不能静默丢弃——
+    // 否则界面显示空、后端仍是旧地址，两边不一致且毫无提示。
     if (!autoJoinTarget.trim()) {
+      if (target.trim()) {
+        showToast(
+          "服务器地址不能为空，本次修改未保存；如需停用自动加入，请关闭上方开关。",
+          "notice",
+        );
+      }
       return;
     }
     // 之前没落过地址 = 这次提交是「开启」的临门一脚，给一次成功确认；之后的编辑静默。
     const firstEnable = !target.trim();
-    void saveAutoJoinSettings(true, autoJoinTarget, autoJoinPassword, firstEnable);
+    queueAutoJoinSave(true, autoJoinTarget, autoJoinPassword, firstEnable);
   }
 
   /** 光影包页点「配置」：默认不接管，先弹框说明并征得同意才打开配置面板。 */
@@ -8492,17 +8513,18 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           <Switch.Root
             aria-label="启动游戏后自动连入服务器"
             checked={autoJoinEnabled}
-            disabled={autoJoinSaving}
             onCheckedChange={(details) => {
+              // 开关也必须走同一条队列：否则排队中的「开启」可能晚于「关闭」落盘，
+              // 用户点了关闭却又被重新打开。
               if (!details.checked) {
-                void saveAutoJoinSettings(false, autoJoinTarget, autoJoinPassword);
+                queueAutoJoinSave(false, autoJoinTarget, autoJoinPassword);
                 return;
               }
               // 打开时先展开地址/密码输入：后端要求开启状态必须有合法地址，
               // 地址还没填就整次落盘会被拒（开关原地弹回去，反而打不开输入框）。
               setAutoJoinEnabled(true);
               if (autoJoinTarget.trim()) {
-                void saveAutoJoinSettings(true, autoJoinTarget, autoJoinPassword);
+                queueAutoJoinSave(true, autoJoinTarget, autoJoinPassword);
               } else {
                 showToast("请先在下方填写服务器地址，填好失焦或回车即保存生效。", "notice");
               }
@@ -8532,7 +8554,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   }
                 }}
                 placeholder="1.2.3.4:16261"
-                disabled={autoJoinSaving}
               />
             </SettingsRow>
             <SettingsRow
@@ -8552,9 +8573,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   }
                 }}
                 placeholder="留空 = 用收藏夹保存的密码"
-                disabled={autoJoinSaving}
               />
             </SettingsRow>
+            {/* 输入框不再禁用（禁用会让正在保存时的点击被吞掉）；改用一行轻量状态说明落盘进度。 */}
+            {autoJoinSaving ? (
+              <Text color="gray.500" fontSize="xs" px="4" pb="2">
+                正在保存…
+              </Text>
+            ) : null}
           </>
         ) : null}
       </SettingsSection>

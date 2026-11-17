@@ -1,0 +1,4 @@
+# Cloudflare Pages 路由规则（放在站点发布根目录 = docs/promo/release-page/）
+# 演示页位于子目录 demo/。把无斜杠的 /demo 永久重定向到 /demo/，
+# 这样页面里的相对资源路径（./assets、./app.html）才能正确解析到 /demo/ 下。
+/demo    /demo/    308

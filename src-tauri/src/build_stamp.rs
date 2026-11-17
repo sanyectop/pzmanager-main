@@ -15,28 +15,29 @@ use std::thread;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BLACKNESS, BI_RGB,
-    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, ClientToScreen, CreateCompatibleDC, CreateDIBSection,
+    AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    BLACKNESS, BI_RGB, CLIP_DEFAULT_PRECIS, ClientToScreen, CreateCompatibleDC, CreateDIBSection,
     CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    FF_DONTCARE, FW_NORMAL, GetDC, GetTextExtentPoint32W, OUT_DEFAULT_PRECIS, PatBlt, ReleaseDC,
-    SelectObject, SetBkColor, SetBkMode, SetTextColor, TextOutW, TRANSPARENT,
+    FF_DONTCARE, FW_NORMAL, GetDC, GetTextExtentPoint32W, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS,
+    PatBlt, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor, TextOutW, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, IsWindow,
     PostQuitMessage, RegisterClassW, SetTimer, SetWindowPos, TranslateMessage, UpdateLayeredWindow,
-    EVENT_OBJECT_LOCATIONCHANGE, HWND_TOP, MSG, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOSIZE,
+    EVENT_OBJECT_LOCATIONCHANGE, MSG, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
     ULW_ALPHA, WINEVENT_OUTOFCONTEXT, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE,
 };
 
-/// 左边距（客户区像素）。
+/// 左边距（**逻辑**像素，实际值按 DPI 换算）。
 const MARGIN_LEFT: i32 = 4;
-/// 底边距（客户区像素）。
+/// 底边距（**逻辑**像素，实际值按 DPI 换算）。
 const MARGIN_BOTTOM: i32 = 4;
-/// 字号：负值 = 字符 em 高度（px）。
+/// 字号：负值 = 字符 em 高度（**逻辑**像素，实际值按 DPI 换算）。
 const FONT_HEIGHT: i32 = -12;
 /// 文字颜色（#FAFA3A 柠檬黄）。
 const STAMP_R: u8 = 0xFA;
@@ -63,6 +64,24 @@ thread_local! {
     static STAMP_SIZE: Cell<(i32, i32)> = Cell::new((0, 0));
     /// 上次摆放的屏幕坐标，变化才 SetWindowPos。
     static LAST_POS: Cell<(i32, i32)> = Cell::new((i32::MIN, i32::MIN));
+    /// 水印文本与绘制时的 DPI 倍率：DPI 变化（拖到另一块屏幕）时按新倍率重绘。
+    static STAMP_TEXT: Cell<&'static str> = Cell::new("");
+    static STAMP_SCALE: Cell<f32> = Cell::new(1.0);
+}
+
+/// 主窗口当前 DPI 倍率（96dpi = 1.0）。启动器窗口是逻辑尺寸、系统按 125%/150% 放大，
+/// 字号和边距都必须跟着放大，否则高 DPI 下水印只有一半大小、糊成一团。
+fn dpi_scale(hwnd: HWND) -> f32 {
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if dpi == 0 {
+        return 1.0;
+    }
+    dpi as f32 / 96.0
+}
+
+/// 逻辑像素 → 物理像素。
+fn scaled(value: i32, scale: f32) -> i32 {
+    ((value as f32) * scale).round() as i32
 }
 
 /// 在 Tauri setup 里调用一次；开关关闭或文本为空时零开销直接返回。
@@ -89,7 +108,7 @@ pub fn init(window: &tauri::WebviewWindow) {
 }
 
 /// 工作线程主体：注册类 → 创建 Owned 弹窗 → 画文本 → 装位置钩子 → 消息循环。
-unsafe fn run(parent: HWND, text: &str) {
+unsafe fn run(parent: HWND, text: &'static str) {
     let hinstance = match GetModuleHandleW(PCWSTR::null()) {
         Ok(module) => module,
         Err(error) => {
@@ -138,8 +157,11 @@ unsafe fn run(parent: HWND, text: &str) {
         }
     };
     STAMP_WINDOW.with(|cell| cell.set(stamp_window));
+    STAMP_TEXT.with(|cell| cell.set(text));
 
-    match draw_stamp_text(stamp_window, text) {
+    let scale = dpi_scale(parent);
+    STAMP_SCALE.with(|cell| cell.set(scale));
+    match draw_stamp_text(stamp_window, text, scale) {
         Ok((width, height)) => STAMP_SIZE.with(|cell| cell.set((width, height))),
         Err(error) => {
             crate::launcher_log::error(&format!("build 编号水印：绘制失败：{error}"));
@@ -179,7 +201,27 @@ unsafe extern "system" fn stamp_wndproc(
 ) -> LRESULT {
     match msg {
         WM_TIMER => {
-            unsafe { reposition_stamp() };
+            unsafe {
+                // DPI 变了（比如把窗口拖到另一块缩放不同的屏幕）→ 按新倍率重绘。
+                let parent = PARENT.with(|cell| cell.get());
+                if !parent.is_invalid() {
+                    let scale = dpi_scale(parent);
+                    let last = STAMP_SCALE.with(|cell| cell.get());
+                    if (scale - last).abs() > 0.001 {
+                        STAMP_SCALE.with(|cell| cell.set(scale));
+                        match draw_stamp_text(hwnd, STAMP_TEXT.with(|cell| cell.get()), scale) {
+                            Ok(size) => {
+                                STAMP_SIZE.with(|cell| cell.set(size));
+                                LAST_POS.with(|cell| cell.set((i32::MIN, i32::MIN)));
+                            }
+                            Err(error) => crate::launcher_log::error(&format!(
+                                "build 编号水印：DPI 变化后重绘失败：{error}"
+                            )),
+                        }
+                    }
+                }
+                reposition_stamp()
+            };
             LRESULT(0)
         }
         WM_DESTROY => {
@@ -228,99 +270,144 @@ unsafe fn reposition_stamp() {
     if !ClientToScreen(parent, &mut origin).as_bool() {
         return;
     }
+    let scale = STAMP_SCALE.with(|cell| cell.get());
     let (_, height) = STAMP_SIZE.with(|cell| cell.get());
-    let x = origin.x + MARGIN_LEFT;
-    let y = origin.y + (rect.bottom - rect.top) - height - MARGIN_BOTTOM;
+    let x = origin.x + scaled(MARGIN_LEFT, scale);
+    let y = origin.y + (rect.bottom - rect.top) - height - scaled(MARGIN_BOTTOM, scale);
     let last = LAST_POS.with(|cell| cell.get());
     if (x, y) == last {
         return;
     }
     LAST_POS.with(|cell| cell.set((x, y)));
     let stamp = STAMP_WINDOW.with(|cell| cell.get());
-    let _ = SetWindowPos(stamp, Some(HWND_TOP), x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    // 必须 SWP_NOZORDER：Owned 弹窗本来就恒定浮在 owner 之上，不需要也不应该动 z 序。
+    // 之前用 HWND_TOP 会把水印抬到**所有**非置顶窗口之上——启动器被别的程序盖住时，
+    // 水印会孤零零地飘在别人家的界面上。
+    let _ = SetWindowPos(stamp, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
 }
 
 /// 把文本画成带 alpha 的层化内容贴到 `hwnd`；返回文本像素尺寸。
 /// 技巧：白字画在黑底上，R 通道的值就是该像素的抗锯齿覆盖率，按它还原
 /// 预乘水印色，比 GDI 直画彩色更干净（GDI 不写 alpha 通道）。
-unsafe fn draw_stamp_text(hwnd: HWND, text: &str) -> windows::core::Result<(i32, i32)> {
+///
+/// 所有 GDI 句柄都在函数末尾统一释放：中途任何一步失败也走同一段清理，
+/// 不会因为 `?` 提前返回而泄漏 HDC / HBITMAP / HFONT。
+unsafe fn draw_stamp_text(
+    hwnd: HWND,
+    text: &str,
+    scale: f32,
+) -> windows::core::Result<(i32, i32)> {
     let wide: Vec<u16> = text.encode_utf16().collect();
     let hdc_screen = GetDC(None);
-    let mem = CreateCompatibleDC(Some(hdc_screen));
+    let mut mem: Option<HDC> = None;
+    let mut font: Option<HFONT> = None;
+    let mut old_font: Option<HGDIOBJ> = None;
+    let mut bitmap: Option<HGDIOBJ> = None;
+    let mut old_bitmap: Option<HGDIOBJ> = None;
 
-    let font = CreateFontW(
-        FONT_HEIGHT,
-        0,
-        0,
-        0,
-        FW_NORMAL.0 as i32,
-        0,
-        0,
-        0,
-        DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS,
-        CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY,
-        (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
-        w!("Segoe UI"),
-    );
-    let old_font = SelectObject(mem, font.into());
+    let outcome = (|| -> windows::core::Result<(i32, i32)> {
+        let mem_dc = CreateCompatibleDC(Some(hdc_screen));
+        mem = Some(mem_dc);
 
-    let mut size = SIZE::default();
-    GetTextExtentPoint32W(mem, &wide, &mut size).ok()?;
-    let (width, height) = (size.cx.max(1), size.cy.max(1));
+        let created_font = CreateFontW(
+            scaled(FONT_HEIGHT, scale),
+            0,
+            0,
+            0,
+            FW_NORMAL.0 as i32,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            // 层化表面上用灰度抗锯齿：ClearType 的次像素采样会让 R 通道覆盖率
+            // 左右不均，描出来的边反而更脏。
+            ANTIALIASED_QUALITY,
+            (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+            w!("Segoe UI"),
+        );
+        font = Some(created_font);
+        old_font = Some(SelectObject(mem_dc, created_font.into()));
 
-    let mut bmi = BITMAPINFO::default();
-    bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-    bmi.bmiHeader.biWidth = width;
-    // 负高度 = top-down，内存行序从上到下，与 TextOut 的书写方向一致。
-    bmi.bmiHeader.biHeight = -height;
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB.0;
+        let mut size = SIZE::default();
+        GetTextExtentPoint32W(mem_dc, &wide, &mut size).ok()?;
+        let (width, height) = (size.cx.max(1), size.cy.max(1));
 
-    let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-    let bitmap = CreateDIBSection(Some(mem), &bmi, DIB_RGB_COLORS, &mut bits, None, 0)?;
-    let old_bitmap = SelectObject(mem, bitmap.into());
-    PatBlt(mem, 0, 0, width, height, BLACKNESS).ok()?;
-    SetBkColor(mem, COLORREF(0));
-    SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, COLORREF(0x00FF_FFFF));
-    TextOutW(mem, 0, 0, &wide).ok()?;
+        let mut bmi = BITMAPINFO::default();
+        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.bmiHeader.biWidth = width;
+        // 负高度 = top-down，内存行序从上到下，与 TextOut 的书写方向一致。
+        bmi.bmiHeader.biHeight = -height;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB.0;
 
-    // 内存布局 BGRA：R 字节 = 覆盖率，按它预乘水印色。
-    let pixels =
-        std::slice::from_raw_parts_mut(bits.cast::<u8>(), (width * height * 4) as usize);
-    for pixel in pixels.chunks_exact_mut(4) {
-        let coverage = pixel[2] as u32;
-        pixel[0] = ((STAMP_B as u32) * coverage / 255) as u8;
-        pixel[1] = ((STAMP_G as u32) * coverage / 255) as u8;
-        pixel[2] = ((STAMP_R as u32) * coverage / 255) as u8;
-        pixel[3] = coverage as u8;
+        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+        let created_bitmap = CreateDIBSection(
+            Some(mem_dc),
+            &bmi,
+            DIB_RGB_COLORS,
+            &mut bits,
+            None,
+            0,
+        )?;
+        bitmap = Some(created_bitmap.into());
+        old_bitmap = Some(SelectObject(mem_dc, created_bitmap.into()));
+
+        PatBlt(mem_dc, 0, 0, width, height, BLACKNESS).ok()?;
+        SetBkColor(mem_dc, COLORREF(0));
+        SetBkMode(mem_dc, TRANSPARENT);
+        SetTextColor(mem_dc, COLORREF(0x00FF_FFFF));
+        TextOutW(mem_dc, 0, 0, &wide).ok()?;
+
+        // 内存布局 BGRA：R 字节 = 覆盖率，按它预乘水印色。
+        let pixels =
+            std::slice::from_raw_parts_mut(bits.cast::<u8>(), (width * height * 4) as usize);
+        for pixel in pixels.chunks_exact_mut(4) {
+            let coverage = pixel[2] as u32;
+            pixel[0] = ((STAMP_B as u32) * coverage / 255) as u8;
+            pixel[1] = ((STAMP_G as u32) * coverage / 255) as u8;
+            pixel[2] = ((STAMP_R as u32) * coverage / 255) as u8;
+            pixel[3] = coverage as u8;
+        }
+
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: STAMP_ALPHA,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        UpdateLayeredWindow(
+            hwnd,
+            Some(hdc_screen),
+            None,
+            Some(&SIZE { cx: width, cy: height }),
+            Some(mem_dc),
+            Some(&POINT { x: 0, y: 0 }),
+            COLORREF(0),
+            Some(&blend),
+            ULW_ALPHA,
+        )?;
+        Ok((width, height))
+    })();
+
+    // 统一清理：先把原对象选回 DC，再删自己创建的。
+    if let Some(mem_dc) = mem {
+        if let Some(previous) = old_bitmap {
+            SelectObject(mem_dc, previous);
+        }
+        if let Some(previous) = old_font {
+            SelectObject(mem_dc, previous);
+        }
+        let _ = DeleteDC(mem_dc);
     }
-
-    let blend = BLENDFUNCTION {
-        BlendOp: AC_SRC_OVER as u8,
-        BlendFlags: 0,
-        SourceConstantAlpha: STAMP_ALPHA,
-        AlphaFormat: AC_SRC_ALPHA as u8,
-    };
-    UpdateLayeredWindow(
-        hwnd,
-        Some(hdc_screen),
-        None,
-        Some(&SIZE { cx: width, cy: height }),
-        Some(mem),
-        Some(&POINT { x: 0, y: 0 }),
-        COLORREF(0),
-        Some(&blend),
-        ULW_ALPHA,
-    )?;
-
-    SelectObject(mem, old_bitmap);
-    let _ = DeleteObject(bitmap.into());
-    let _ = DeleteDC(mem);
+    if let Some(created) = bitmap {
+        let _ = DeleteObject(created);
+    }
+    if let Some(created) = font {
+        let _ = DeleteObject(created.into());
+    }
     ReleaseDC(None, hdc_screen);
-    let _ = DeleteObject(old_font);
-    Ok((width, height))
+    outcome
 }
