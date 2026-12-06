@@ -274,6 +274,7 @@
     <div class="nav-links">
       <a href="index.html#features">功能</a>
       <a href="index.html#screenshots">界面</a>
+      <a href="recommend.html">UP 推荐</a>
       <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener" title="GitHub"><i class="fa-brands fa-github"></i> GitHub</a>
       <a class="nav-status" href="https://pzmlan.sanyec.top/" id="relayStatus" target="_blank" rel="noopener" title="Steam 资源加速站 · 检测中" aria-label="Steam 资源加速站，正在检测状态，点击打开">
         <span class="nav-status-dot" data-state="checking" aria-hidden="true"></span>
@@ -321,7 +322,7 @@
 
       <h3>安装</h3>
       <ol>
-        <li>从 <a href="index.html#downloads">下载页</a> 获取最新版(GitHub Releases 或 123 云盘)。</li>
+        <li>从 <a href="index.html#downloads">下载页</a> 获取最新版(GitHub Releases、123 云盘或夸克网盘)。</li>
         <li>解压到你喜欢的目录,运行 <code>PZManager.exe</code>。</li>
         <li>首次启动时,程序会自动探测 Steam 与游戏路径:优先读取注册表,再回退到 Steam 的 <code>libraryfolders.vdf</code> 与 <code>appmanifest</code> 文件,多级回退确保各种安装方式都能找到。</li>
       </ol>
@@ -336,7 +337,7 @@
       <h2><i class="fa-solid fa-rocket"></i>启动游戏</h2>
 
       <h3>账户面板</h3>
-      <p>启动页左下角显示 Steam 头像与 Persona 名。点击账户名可以隐藏/显示(用两条短横线遮挡),状态会被记住。</p>
+      <p>启动页左下角显示 Steam 头像与 Persona 名。点击头像或用户名可以更换 / 恢复默认(头像复制到启动器数据目录,用户名覆盖 Steam Persona 名);点击账户名仍可隐藏/显示本机账号。</p>
 
       <h3>游戏内存</h3>
       <ul>
@@ -347,6 +348,9 @@
 
       <h3>启动参数</h3>
       <p>在启动详情弹层里逐条编辑 Java 启动参数,可增删。默认参数为 <code>-agentlib:zbNative --</code>(配合 ZombieBuddy 模组加载器使用,请勿随意删除)。</p>
+
+      <h3>启动方式与自定义游戏路径</h3>
+      <p>「设置 › 启动」里可以打开「从游戏文件启动(离线)」:不经过 Steam,直接用游戏目录自带的 JRE 启动。非 Steam 安装或目录被移动时,可在「支持库 › 游戏目录」或「设置 › 启动」设置自定义游戏路径;开启后启动、版本与模组操作都以该目录为准,并强制从游戏文件启动(不再经过 Steam)。</p>
 
       <h3>启动与停止</h3>
       <p>点击「启动游戏」后,按钮会进入 3 秒冷却并开始检测游戏进程;窗口就绪后按钮变为「停止游戏进程」。游戏自行退出时状态自动复位。按钮下方会显示上次切换或保存的版本名称(没有版本记录时不显示)。</p>
@@ -408,6 +412,9 @@
 
       <h3>开发者新闻</h3>
       <p>「资源中心 › 开发者新闻」拉取 Steam 官方新闻动态,翻译按 20 句一批进行（拼接为一次请求）,正文与标题都可以切换原文对照。默认翻译引擎是<b>Google → 必应 → MyMemory</b>(Google 不可用时自动回退必应国内直连,再回退 MyMemory);也可以在 <span class="kbd">设置 › 通用 › 翻译引擎</span> 手动指定优先引擎,包括中转服务器自带的<b>离线翻译</b>(中 / 英 / 俄,不依赖 Google)。</p>
+
+      <h3>UP 推荐</h3>
+      <p>「资源中心 › UP 推荐」读取官网的 <code>recommend.json</code>(静态 JSON),显示顶部的推广位与下方手动维护的 GitHub 工具、B 站视频和常用链接。点击会调用系统浏览器打开外部网站;数据由站点维护者手动更新,启动器只读,不会上传任何本机信息。官网同一份数据也用于 <a href="recommend.html">UP 推荐页面</a>。</p>
 
       <h3>任务中心</h3>
       <p>标题栏右侧的「任务」按钮打开任务中心,所有后台下载的进度集中在这里查看。</p>
@@ -706,6 +713,7 @@
 <footer>
   <div class="wrap">
     <div class="links">
+      <a href="recommend.html">UP 推荐</a>
       <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener">爱发电 · 支持作者</a>
       <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener">GitHub 仓库</a>
       <a href="policy.html">隐私协议</a>

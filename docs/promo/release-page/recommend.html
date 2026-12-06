@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UP 推荐 — PZManager</title>
+<meta name="description" content="PZManager UP 推荐：Project Zomboid 工具、B 站视频与创作者内容推荐。数据由 recommend.json 提供，手动更新。" />
+<meta name="referrer" content="no-referrer" />
+<link rel="icon" type="image/png" href="pzm-logo.png" />
+<link rel="apple-touch-icon" href="pzm-logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<script>
+  // 嵌入模式(?wall=true):隐藏顶栏 / 页脚,只渲染正文,供启动器内嵌展示。
+  if (new URLSearchParams(location.search).get("wall") === "true") {
+    document.documentElement.dataset.wall = "true";
+  }
+</script>
+<script>
+  // 提前应用主题,避免闪烁;未设置过时默认亮色
+  document.documentElement.dataset.theme =
+    localStorage.getItem("pzm-theme") || "light";
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --bg-soft: #eff1f4;
+    --panel: rgba(255, 255, 255, 0.65);
+    --panel-strong: rgba(255, 255, 255, 0.85);
+    --border: rgba(17, 24, 39, 0.1);
+    --text: #1a1d23;
+    --text-dim: #5c6470;
+    --accent: #2b7de0;
+    --accent-2: #7c5cff;
+    --accent-3: #22b8cf;
+    --accent-soft: rgba(43, 125, 224, 0.1);
+    --nav-bg: rgba(247, 248, 250, 0.78);
+    --shadow: 0 10px 30px rgba(17, 24, 39, 0.08);
+    --glow: 0 12px 40px rgba(43, 125, 224, 0.25);
+    --grad: linear-gradient(120deg, #2b7de0, #7c5cff 55%, #22b8cf);
+  }
+  html[data-theme="dark"] {
+    --bg: #0c0e12;
+    --bg-soft: #14171d;
+    --panel: rgba(255, 255, 255, 0.04);
+    --panel-strong: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #e8eaf0;
+    --text-dim: #9aa1ad;
+    --accent: #4da3ff;
+    --accent-2: #9d7cff;
+    --accent-3: #3fd0e8;
+    --accent-soft: rgba(77, 163, 255, 0.14);
+    --nav-bg: rgba(12, 14, 18, 0.78);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --glow: 0 12px 40px rgba(77, 163, 255, 0.3);
+    --grad: linear-gradient(120deg, #4da3ff, #9d7cff 55%, #3fd0e8);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.3s ease, color 0.3s ease;
+    overflow-x: hidden;
+  }
+  /* 全页极光背景 */
+  body::before {
+    content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(38vw 38vw at 12% 18%, rgba(43, 125, 224, 0.16), transparent 65%),
+      radial-gradient(34vw 34vw at 88% 28%, rgba(124, 92, 255, 0.13), transparent 65%),
+      radial-gradient(30vw 30vw at 55% 90%, rgba(34, 184, 207, 0.12), transparent 65%);
+    animation: aurora 16s ease-in-out infinite alternate;
+  }
+  html[data-theme="dark"] body::before {
+    background:
+      radial-gradient(38vw 38vw at 12% 18%, rgba(77, 163, 255, 0.13), transparent 65%),
+      radial-gradient(34vw 34vw at 88% 28%, rgba(157, 124, 255, 0.11), transparent 65%),
+      radial-gradient(30vw 30vw at 55% 90%, rgba(63, 208, 232, 0.09), transparent 65%);
+  }
+  @keyframes aurora {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(2.5%, -2%) scale(1.06); }
+    100% { transform: translate(-2%, 2.5%) scale(1.03); }
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .grad-text {
+    background: var(--grad); background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    animation: gradShift 6s ease infinite;
+  }
+  @keyframes gradShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  /* ---------- Top nav（与主页同一套） ---------- */
+  .topnav {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--nav-bg);
+    backdrop-filter: blur(14px) saturate(1.4);
+    border-bottom: 1px solid var(--border);
+    animation: navIn 0.5s ease both;
+  }
+  .topnav::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(43, 125, 224, 0.55), rgba(124, 92, 255, 0.55), transparent);
+  }
+  @keyframes navIn { from { transform: translateY(-100%); } to { transform: none; } }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 3px; font-size: 15px; }
+  .nav-brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  .nav-links a { color: var(--text-dim); transition: color 0.15s ease; position: relative; }
+  .nav-links a:not(.nav-cta):hover { color: var(--text); }
+  .nav-links a:not(.nav-cta)::after {
+    content: ""; position: absolute; left: 0; right: 100%; bottom: -5px; height: 2px;
+    background: var(--grad); border-radius: 2px; transition: right 0.25s ease;
+  }
+  .nav-links a:not(.nav-cta):hover::after { right: 0; }
+  .nav-links a.nav-current { color: var(--text); font-weight: 600; }
+  .nav-links a.nav-current::after { right: 0; }
+  .nav-cta {
+    background: var(--grad); background-size: 160% 100%; color: #fff !important;
+    padding: 7px 20px; border-radius: 9px; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(43, 125, 224, 0.3);
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background-position 0.3s ease;
+  }
+  .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(43, 125, 224, 0.45); background-position: 100% 0; }
+  .afdian-link { color: var(--accent) !important; font-weight: 600; }
+  .theme-btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text-dim);
+    width: 34px; height: 34px; border-radius: 9px; cursor: pointer;
+    font-size: 15px; transition: color 0.15s ease, border-color 0.15s ease, transform 0.3s ease;
+  }
+  .theme-btn:hover { color: var(--accent); border-color: var(--accent); transform: rotate(20deg); }
+
+  /* ---------- Hero ---------- */
+  .rec-hero {
+    position: relative;
+    padding: 70px 0 26px;
+    overflow: hidden;
+  }
+  .rec-hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(17, 24, 39, 0.09) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(560px 280px at 50% 20%, #000 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(560px 280px at 50% 20%, #000 30%, transparent 75%);
+  }
+  html[data-theme="dark"] .rec-hero::before {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  }
+  .rec-hero .wrap { position: relative; }
+  .rec-eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .rec-hero h1 { font-size: clamp(34px, 6vw, 52px); font-weight: 800; letter-spacing: 1px; margin-top: 10px; }
+  .rec-sub { color: var(--text-dim); max-width: 720px; margin-top: 14px; font-size: 15.5px; }
+  .rec-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13px; color: var(--text-dim);
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    border-radius: 999px; padding: 6px 14px;
+  }
+  .chip i { color: var(--accent); font-size: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 9px 18px; border-radius: 10px; cursor: pointer;
+    font-size: 13.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel-strong); color: var(--text);
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .btn:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--glow); }
+  .btn:disabled { opacity: 0.55; cursor: default; transform: none; box-shadow: none; }
+
+  /* ---------- Sections ---------- */
+  .rec-main { padding-bottom: 80px; }
+  .ads-section { margin-top: 26px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .section-head h2 { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .section-head h2 i { color: var(--accent); }
+  .section-note { color: var(--text-dim); font-size: 12.5px; }
+  .ad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .ad-card {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    aspect-ratio: 16 / 9; min-height: 0; max-width: calc(560px * 2 / 3); width: 100%;
+    justify-self: start; padding: 22px;
+    border-radius: 18px; color: #fff;
+    background-size: cover; background-position: center;
+    box-shadow: 0 10px 30px rgba(17, 24, 39, 0.18);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    isolation: isolate;
+  }
+  .ad-card::after {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(120deg, rgba(10, 16, 30, 0.78), rgba(10, 16, 30, 0.3));
+  }
+  /* 有广告图时整张图铺满卡片（图片本身已带文案），不再叠标题/简介。 */
+  .ad-card.is-image { padding: 0; }
+  .ad-card.is-image::after { display: none; }
+  .ad-card-cover {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .ad-card.is-image .ad-top {
+    position: absolute; z-index: 1; top: 12px; left: 12px; right: 12px;
+  }
+  .ad-card.is-image .ad-body { display: none; }
+  .ad-card:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(17, 24, 39, 0.25); }
+  .ad-card[data-accent="blue"] { background-image: linear-gradient(135deg, #2b7de0, #7c5cff); }
+  .ad-card[data-accent="violet"] { background-image: linear-gradient(135deg, #7c5cff, #e05cb0); }
+  .ad-card[data-accent="cyan"] { background-image: linear-gradient(135deg, #0e9aa7, #2b7de0); }
+  .ad-card[data-accent="orange"] { background-image: linear-gradient(135deg, #e07b2b, #e04b7c); }
+  .ad-card[data-accent="green"] { background-image: linear-gradient(135deg, #1f9d62, #0e9aa7); }
+  .ad-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ad-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.35);
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em;
+  }
+  .ad-top .fa-arrow-up-right-from-square { opacity: 0.8; font-size: 13px; }
+  .ad-card h3 { font-size: 19px; font-weight: 800; line-height: 1.35; }
+  .ad-card p { font-size: 13.5px; color: rgba(255, 255, 255, 0.86); margin-top: 6px; }
+
+  .rec-section { margin-top: 46px; }
+  .rec-section .section-sub { color: var(--text-dim); font-size: 13.5px; margin-top: -8px; margin-bottom: 16px; }
+  .section-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .rec-nav { display: flex; gap: 6px; }
+  .rec-nav[hidden] { display: none !important; }
+  .rec-nav-btn {
+    width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border); border-radius: 9px;
+    background: var(--panel); color: var(--text-dim); cursor: pointer;
+    font-size: 16px; line-height: 1;
+    transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  }
+  .rec-nav-btn:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-1px); }
+  /* 横向轮播：卡片整体 16:9，横幅式文字压在封面上；每 5 秒前进一项。 */
+  .rec-carousel { position: relative; margin: 0 -2px; }
+  .rec-track {
+    display: flex; gap: 16px;
+    margin: -2px; padding: 2px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .rec-track::-webkit-scrollbar { display: none; }
+  .rec-card {
+    position: relative;
+    flex: 0 0 calc((100% - 16px) / 2);
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden;
+    background-color: var(--bg-soft);
+    background-position: center;
+    background-size: cover;
+    color: #fff;
+    scroll-snap-align: start;
+    isolation: isolate;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    animation: cardIn 0.45s ease both;
+  }
+  .rec-card::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10, 16, 30, 0.12) 0%, rgba(10, 16, 30, 0.58) 55%, rgba(10, 16, 30, 0.92) 100%);
+  }
+  .rec-card[data-kind="bilibili"] { background-image: linear-gradient(135deg, #ff6699, #fb7299 55%, #ff9db5); }
+  .rec-card[data-kind="github"] { background-image: linear-gradient(135deg, #24292f, #4b5563 60%, #2b7de0); }
+  .rec-card[data-kind="web"] { background-image: linear-gradient(135deg, #0e9aa7, #22b8cf 55%, #7c5cff); }
+  .rec-card[data-kind="video"] { background-image: linear-gradient(135deg, #2b7de0, #22b8cf 55%, #7c5cff); }
+  .rec-card:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: var(--glow); }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .rec-card-inner {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    padding: 16px 18px;
+  }
+  /* 封面用 <img referrerpolicy="no-referrer">：B 站图床带站外 Referer 会 403。 */
+  .rec-card-cover {
+    position: absolute; inset: 0; z-index: -2;
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .rec-cover-badges { display: flex; justify-content: space-between; gap: 8px; }
+  .rec-kind {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(10, 16, 30, 0.58); border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    backdrop-filter: blur(4px);
+  }
+  .rec-badge {
+    display: inline-flex; align-items: center;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9); color: #1a1d23;
+    font-size: 11px; font-weight: 700;
+  }
+  .rec-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .rec-title {
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  .rec-title > span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  /* 超长标题跑马灯：只有测量出溢出时才加 is-marquee。 */
+  .rec-title.is-marquee > span {
+    animation: rec-title-walk var(--rec-title-duration, 8s) ease-in-out infinite;
+  }
+  @keyframes rec-title-walk {
+    0%, 8% { transform: translateX(0); }
+    46%, 54% { transform: translateX(calc(-1 * var(--rec-title-distance, 0px))); }
+    92%, 100% { transform: translateX(0); }
+  }
+  .rec-desc {
+    color: rgba(255, 255, 255, 0.82); font-size: 12.5px; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .rec-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .rec-tag {
+    font-size: 11px; color: #fff; background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; padding: 1px 8px;
+  }
+  .rec-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 2px; color: rgba(255, 255, 255, 0.72); font-size: 11.5px;
+  }
+  .rec-foot .go { color: #fff; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ---------- Loading / error / empty ---------- */
+  .rec-state { margin-top: 28px; }
+  .rec-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+  .rec-skeleton {
+    height: 250px; border-radius: 16px;
+    border: 1px solid var(--border); background: var(--panel);
+    position: relative; overflow: hidden;
+  }
+  .rec-skeleton::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.4) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  html[data-theme="dark"] .rec-skeleton::after {
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.08) 50%, transparent 80%);
+  }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+  .rec-error {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+    padding: 24px; border-radius: 14px;
+    border: 1px solid var(--border); background: var(--panel);
+  }
+  .rec-error strong { color: #d94b4b; }
+  .rec-error p { color: var(--text-dim); font-size: 13.5px; word-break: break-word; }
+
+  /* 推荐底线：提升信任，明确广告边界。 */
+  .rec-principles {
+    margin-top: 46px;
+    padding: 22px 24px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+  }
+  .rec-principles h2 {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 800;
+  }
+  .rec-principles h2 i { color: var(--accent); }
+  .rec-principles-sub { margin-top: 6px; color: var(--text-dim); font-size: 12.5px; }
+  .principle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .principle { display: flex; align-items: flex-start; gap: 10px; }
+  .principle .mark {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 11px; font-weight: 800;
+  }
+  .principle strong { display: block; font-size: 13.5px; color: var(--text); }
+  .principle p { margin-top: 2px; color: var(--text-dim); font-size: 12.5px; line-height: 1.55; }
+  .rec-principles .promise {
+    margin-top: 16px; padding-top: 12px;
+    border-top: 1px dashed var(--border);
+    color: var(--text-dim); font-size: 12.5px;
+  }
+  .rec-disclosure { margin-top: 46px; color: var(--text-dim); font-size: 12px; text-align: center; }
+
+  /* ---------- Footer ---------- */
+  footer { border-top: 1px solid var(--border); padding: 34px 0 46px; text-align: center; color: var(--text-dim); font-size: 13px; }
+  footer .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin-bottom: 14px; }
+  footer .links a { transition: color 0.15s ease; }
+  footer .links a:hover { color: var(--accent); }
+
+  /* ---------- wall=true 嵌入模式 ---------- */
+  html[data-wall="true"] .topnav,
+  html[data-wall="true"] footer { display: none !important; }
+  html[data-wall="true"] .rec-hero { padding: 28px 0 10px; }
+  html[data-wall="true"] .rec-main { padding-bottom: 28px; }
+  html[data-wall="true"] .rec-sub { max-width: none; }
+
+  @media (max-width: 820px) {
+    .rec-hero { padding: 54px 0 18px; }
+    .ad-grid, .rec-skeleton-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 680px) {
+    .rec-card { flex-basis: 100%; }
+  }
+  @media (max-width: 640px) {
+    .nav-links a:not(.nav-cta) { display: none; }
+    .rec-hero h1 { font-size: 34px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .rec-title.is-marquee > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="index.html"><img src="pzm-logo.png" alt="" />PZMANAGER</a>
+    <div class="nav-links">
+      <a class="nav-secondary" href="index.html#features">功能</a>
+      <a class="nav-secondary" href="index.html#screenshots">界面</a>
+      <a class="nav-secondary" href="docs.html">文档</a>
+      <a class="nav-current" href="recommend.html" aria-current="page">UP 推荐</a>
+      <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener" title="GitHub"><i class="fa-brands fa-github"></i> GitHub</a>
+      <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener" title="爱发电 · 叁葉" class="afdian-link"><i class="fa-solid fa-mug-hot"></i> 爱发电</a>
+      <button class="theme-btn" id="themeBtn" title="切换主题"><i class="fa-solid fa-moon"></i></button>
+      <a class="nav-cta" href="index.html#downloads">下载</a>
+    </div>
+  </div>
+</nav>
+
+<header class="rec-hero">
+  <div class="wrap">
+    <div class="rec-eyebrow"><i class="fa-solid fa-star"></i> UP 推荐</div>
+    <h1><span class="grad-text">工具 · 视频 · 创作者</span></h1>
+    <p class="rec-sub" id="recSubtitle">工具、教程与创作者内容。广告位用于支持启动器持续维护，内容由叁葉手动更新。</p>
+    <div class="rec-meta">
+      <span class="chip" id="recUpdated"><i class="fa-regular fa-clock"></i> 数据加载中…</span>
+      <span class="chip"><i class="fa-solid fa-rectangle-ad"></i> 广告位支持维护</span>
+      <button class="btn" id="recRefresh" type="button"><i class="fa-solid fa-rotate"></i> 刷新数据</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap rec-main">
+  <section class="ads-section" id="adsSection" hidden>
+    <div class="section-head">
+      <h2><i class="fa-solid fa-rectangle-ad"></i> 推广位</h2>
+      <span class="section-note">广告 / 推广 · 点击将离开本站</span>
+    </div>
+    <div class="ad-grid" id="adGrid"></div>
+  </section>
+
+  <div class="rec-state" id="recState" aria-live="polite">
+    <div class="rec-skeleton-grid" id="recSkeleton">
+      <div class="rec-skeleton"></div>
+      <div class="rec-skeleton"></div>
+      <div class="rec-skeleton"></div>
+    </div>
+  </div>
+
+  <div id="recGroups"></div>
+
+  <section class="rec-principles" aria-labelledby="recPrinciplesTitle">
+    <h2 id="recPrinciplesTitle"><i class="fa-solid fa-shield-halved"></i> 推荐底线</h2>
+    <p class="rec-principles-sub">UP 推荐里的广告位遵守以下承诺：</p>
+    <div class="principle-grid">
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>广告不写进应用本体</strong>
+          <p>广告只出现在 UP 推荐页，不写进启动器主界面，也不注入游戏。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>不干扰正常使用</strong>
+          <p>不遮挡、不拦截、不改启动流程，关掉页面就没有广告。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>拒绝弹窗与牛皮癣</strong>
+          <p>永远不做弹窗、开屏、悬浮窗或倒计时关闭式广告。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>推广明确标注</strong>
+          <p>广告始终标「广告」，与手动整理的内容分开。</p>
+        </div>
+      </div>
+    </div>
+    <p class="promise">不点广告也完全不影响使用；关掉 UP 推荐页就没有任何广告。</p>
+  </section>
+
+  <p class="rec-disclosure">推荐与广告内容由站点维护者手动整理，不代表 Project Zomboid 或 The Indie Stone 的官方立场。链接均在新标签页打开。</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="index.html">首页</a>
+      <a href="docs.html">文档</a>
+      <a href="recommend.html">UP 推荐</a>
+      <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener">爱发电 · 支持作者</a>
+      <a href="policy.html">隐私协议</a>
+    </div>
+    <p>PZManager © 2026 叁葉 · 本工具为社区作品,与 Project Zomboid 及 The Indie Stone 无官方关联。</p>
+  </div>
+</footer>
+
+<script>
+  /* ---------- 主题切换(默认亮色) ---------- */
+  const themeBtn = document.getElementById("themeBtn");
+  const themeIcon = themeBtn.querySelector("i");
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem("pzm-theme", t);
+    themeIcon.className = t === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon";
+  }
+  applyTheme(document.documentElement.dataset.theme);
+  themeBtn.addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+
+  /* ---------- 推荐数据 ---------- */
+  const KIND_META = {
+    github: { label: "GitHub", icon: "fa-brands fa-github" },
+    bilibili: { label: "B 站", icon: "fa-brands fa-bilibili" },
+    video: { label: "视频", icon: "fa-solid fa-circle-play" },
+    web: { label: "链接", icon: "fa-solid fa-arrow-up-right-from-square" },
+  };
+  const ACCENTS = ["blue", "violet", "cyan", "orange", "green"];
+  const state = { feed: null, loading: false, error: "" };
+
+  const $ = (id) => document.getElementById(id);
+  const textOf = (value, fallback = "") =>
+    typeof value === "string" && value.trim() ? value.trim() : fallback;
+  const safeUrl = (value) => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  };
+  /** 图片允许相对站点根目录的路径（如 ads/0play.jpg），解析成绝对地址。 */
+  const imageUrl = (value) => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith("//") || trimmed.startsWith("data:") || trimmed.includes(":")) {
+      return null;
+    }
+    try {
+      return new URL(trimmed, document.baseURI).href;
+    } catch {
+      return null;
+    }
+  };
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+
+  function renderAds(ads) {
+    const section = $("adsSection");
+    const grid = $("adGrid");
+    grid.textContent = "";
+    const valid = (Array.isArray(ads) ? ads : []).filter((ad) => textOf(ad?.title) && safeUrl(ad?.url));
+    if (!valid.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    valid.forEach((ad, index) => {
+      const card = el("a", "ad-card");
+      card.href = safeUrl(ad.url);
+      card.target = "_blank";
+      card.rel = "noopener";
+      card.setAttribute("aria-label", `广告：${textOf(ad.title)}`);
+      card.title = textOf(ad.description) || textOf(ad.title);
+      card.dataset.accent = ACCENTS.includes(ad.accent) ? ad.accent : ACCENTS[index % ACCENTS.length];
+      const image = imageUrl(ad.image);
+      if (image) {
+        card.classList.add("is-image");
+        const cover = document.createElement("img");
+        cover.className = "ad-card-cover";
+        cover.src = image;
+        cover.alt = "";
+        cover.referrerPolicy = "no-referrer";
+        // 图片加载失败时退回渐变 + 标题/简介。
+        cover.addEventListener("error", () => {
+          cover.remove();
+          card.classList.remove("is-image");
+        }, { once: true });
+        card.append(cover);
+      }
+      const top = el("div", "ad-top");
+      const badge = el("span", "ad-badge");
+      badge.innerHTML = '<i class="fa-solid fa-bullhorn"></i>';
+      badge.append(document.createTextNode(textOf(ad.badge, "广告")));
+      top.append(badge, Object.assign(document.createElement("i"), { className: "fa-solid fa-arrow-up-right-from-square" }));
+      const body = el("div", "ad-body");
+      body.append(el("h3", "", textOf(ad.title)));
+      if (textOf(ad.description)) body.append(el("p", "", textOf(ad.description)));
+      card.append(top, body);
+      grid.append(card);
+    });
+  }
+
+  function renderGroups(groups) {
+    const container = $("recGroups");
+    container.textContent = "";
+    container.hidden = false;
+    const valid = (Array.isArray(groups) ? groups : [])
+      .map((group) => ({
+        ...group,
+        items: (Array.isArray(group?.items) ? group.items : []).filter(
+          (item) => textOf(item?.title) && safeUrl(item?.url),
+        ),
+      }))
+      .filter((group) => textOf(group.title) && group.items.length);
+    if (!valid.length) {
+      $("recState").hidden = false;
+      $("recState").textContent = "";
+      const empty = el("div", "rec-error");
+      empty.append(el("strong", "", "暂无推荐内容"), el("p", "", "recommend.json 里的 items 为空，或链接格式不正确。"));
+      $("recState").append(empty);
+      return;
+    }
+    $("recState").hidden = true;
+    valid.forEach((group, groupIndex) => {
+      const section = el("section", "rec-section");
+      const head = el("div", "section-head");
+      head.append(el("h2", "", textOf(group.title)));
+
+      const tools = el("div", "section-tools");
+      tools.append(el("span", "section-note", `${group.items.length} 条推荐`));
+      const nav = el("div", "rec-nav");
+      const prev = el("button", "rec-nav-btn", "‹");
+      const next = el("button", "rec-nav-btn", "›");
+      prev.type = "button";
+      next.type = "button";
+      prev.setAttribute("aria-label", "上一项");
+      next.setAttribute("aria-label", "下一项");
+      nav.append(prev, next);
+      tools.append(nav);
+      head.append(tools);
+      section.append(head);
+
+      if (textOf(group.description)) section.append(el("p", "section-sub", textOf(group.description)));
+
+      const carousel = el("div", "rec-carousel");
+      const track = el("div", "rec-track");
+      group.items.forEach((item, index) => track.append(renderCard(item, index)));
+      carousel.append(track);
+      section.append(carousel);
+      container.append(section);
+      setupCarousel(track, nav, prev, next, groupIndex);
+      window.requestAnimationFrame(() => {
+        track.querySelectorAll(".rec-title").forEach((title) => setupTitleMarquee(title));
+      });
+    });
+  }
+
+  /** 横向轮播：每 5 秒前进一项；悬停 / 聚焦时暂停，内容不足一屏时隐藏翻页按钮。 */
+  function setupCarousel(track, nav, prev, next, order) {
+    const cards = Array.from(track.children);
+    if (cards.length < 2) {
+      nav.hidden = true;
+      return;
+    }
+    let index = 0;
+    let paused = false;
+    let timer = 0;
+    const scrollable = () => track.scrollWidth > track.clientWidth + 4;
+    const step = () => (cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0);
+    const syncIndex = () => {
+      const size = step();
+      if (size > 0) index = Math.round(track.scrollLeft / size);
+    };
+    const go = (target) => {
+      if (!scrollable()) return;
+      const size = step();
+      if (size <= 0) return;
+      index = ((target % cards.length) + cards.length) % cards.length;
+      track.scrollTo({ left: index * size, behavior: "smooth" });
+    };
+    const stop = () => {
+      if (timer) {
+        window.clearInterval(timer);
+        timer = 0;
+      }
+    };
+    const start = () => {
+      stop();
+      timer = window.setInterval(() => {
+        if (paused || document.hidden || !scrollable()) return;
+        go(index + 1);
+      }, 5000);
+    };
+    const updateNav = () => {
+      nav.hidden = !scrollable();
+    };
+    track.addEventListener("scroll", syncIndex, { passive: true });
+    track.addEventListener("pointerenter", () => { paused = true; });
+    track.addEventListener("pointerleave", () => { paused = false; });
+    track.addEventListener("focusin", () => { paused = true; });
+    track.addEventListener("focusout", () => { paused = false; });
+    prev.addEventListener("click", () => { go(index - 1); start(); });
+    next.addEventListener("click", () => { go(index + 1); start(); });
+    window.addEventListener("resize", updateNav);
+    // 等卡片宽度稳定后再判断是否能滚动，并错开各组的启动时间。
+    window.requestAnimationFrame(() => {
+      updateNav();
+      if (scrollable()) window.setTimeout(start, order * 800);
+    });
+  }
+
+  /** 单行标题超出卡片宽度时改为跑马灯；未超出则保持静止。 */
+  function setupTitleMarquee(container) {
+    const text = container.firstElementChild;
+    if (!text) return;
+    const overflow = text.scrollWidth - container.clientWidth;
+    if (overflow > 2) {
+      container.style.setProperty("--rec-title-distance", `${overflow}px`);
+      container.style.setProperty("--rec-title-duration", `${Math.min(14, Math.max(4, overflow / 28))}s`);
+      container.classList.add("is-marquee");
+    } else {
+      container.classList.remove("is-marquee");
+      container.style.removeProperty("--rec-title-distance");
+      container.style.removeProperty("--rec-title-duration");
+    }
+  }
+
+  function renderCard(item, index) {
+    const kind = textOf(item.kind, "web").toLowerCase();
+    const meta = KIND_META[kind] ?? KIND_META.web;
+    const card = el("a", "rec-card");
+    card.href = safeUrl(item.url);
+    card.target = "_blank";
+    card.rel = "noopener";
+    card.style.animationDelay = `${Math.min(index, 8) * 50}ms`;
+    card.dataset.kind = KIND_META[kind] ? kind : "web";
+    const image = imageUrl(item.cover);
+    if (image) {
+      const cover = document.createElement("img");
+      cover.className = "rec-card-cover";
+      cover.src = image;
+      cover.alt = "";
+      cover.loading = "lazy";
+      cover.referrerPolicy = "no-referrer";
+      cover.addEventListener("error", () => cover.remove(), { once: true });
+      card.append(cover);
+    }
+
+    const inner = el("div", "rec-card-inner");
+    const badges = el("div", "rec-cover-badges");
+    const kindBadge = el("span", "rec-kind");
+    kindBadge.innerHTML = `<i class="${meta.icon}"></i>`;
+    kindBadge.append(document.createTextNode(meta.label));
+    badges.append(kindBadge);
+    if (textOf(item.badge)) badges.append(el("span", "rec-badge", textOf(item.badge)));
+
+    const body = el("div", "rec-body");
+    const title = el("div", "rec-title");
+    title.append(el("span", "", textOf(item.title)));
+    body.append(title);
+    if (textOf(item.description)) body.append(el("p", "rec-desc", textOf(item.description)));
+    const tags = (Array.isArray(item.tags) ? item.tags : []).map((tag) => textOf(tag)).filter(Boolean).slice(0, 6);
+    if (tags.length) {
+      const tagRow = el("div", "rec-tags");
+      tags.forEach((tag) => tagRow.append(el("span", "rec-tag", tag)));
+      body.append(tagRow);
+    }
+    const foot = el("div", "rec-foot");
+    const left = el("span", "", [textOf(item.author), textOf(item.meta)].filter(Boolean).join(" · "));
+    const go = el("span", "go");
+    go.append(document.createTextNode("查看"), Object.assign(document.createElement("i"), { className: "fa-solid fa-arrow-right" }));
+    foot.append(left, go);
+    body.append(foot);
+
+    inner.append(badges, body);
+    card.append(inner);
+    return card;
+  }
+
+  function render(feed) {
+    const subtitle = textOf(feed?.subtitle);
+    if (subtitle) $("recSubtitle").textContent = subtitle;
+    const updated = textOf(feed?.updatedAt);
+    $("recUpdated").innerHTML = '<i class="fa-regular fa-clock"></i>';
+    $("recUpdated").append(document.createTextNode(updated ? `更新于 ${updated}` : "更新时间未标注"));
+    renderAds(feed?.ads);
+    renderGroups(feed?.groups);
+  }
+
+  function showLoading() {
+    state.loading = true;
+    $("recRefresh").disabled = true;
+    $("recGroups").hidden = true;
+    $("recState").hidden = false;
+    $("recState").textContent = "";
+    const grid = el("div", "rec-skeleton-grid");
+    for (let i = 0; i < 3; i += 1) grid.append(el("div", "rec-skeleton"));
+    $("recState").append(grid);
+  }
+
+  function showError(message) {
+    state.loading = false;
+    state.error = message;
+    $("recRefresh").disabled = false;
+    $("recState").hidden = false;
+    $("recState").textContent = "";
+    const box = el("div", "rec-error");
+    box.append(el("strong", "", "推荐数据加载失败"));
+    box.append(el("p", "", message));
+    const retry = el("button", "btn", "重试");
+    retry.type = "button";
+    retry.addEventListener("click", () => load(true));
+    box.append(retry);
+    $("recState").append(box);
+    $("recGroups").textContent = "";
+    $("adsSection").hidden = true;
+  }
+
+  async function load(force = false) {
+    if (state.loading) return;
+    showLoading();
+    try {
+      const url = `./recommend.json${force ? `?t=${Date.now()}` : ""}`;
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const feed = await response.json();
+      state.feed = feed;
+      state.loading = false;
+      $("recRefresh").disabled = false;
+      render(feed);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const hint = location.protocol === "file:"
+        ? "当前是直接打开本地文件（file://），浏览器会拦截 JSON 读取；请通过静态服务器访问，或直接看线上页面。"
+        : "请检查 recommend.json 是否存在、格式是否为合法 JSON，以及网络连接。";
+      showError(`${detail}。${hint}`);
+    }
+  }
+
+  $("recRefresh").addEventListener("click", () => load(true));
+  // 字体加载 / 窗口变化后重新测量标题是否溢出。
+  const remeasureTitles = () => {
+    document.querySelectorAll(".rec-title").forEach((title) => setupTitleMarquee(title));
+  };
+  window.addEventListener("resize", remeasureTitles);
+  if (document.fonts?.ready) document.fonts.ready.then(remeasureTitles);
+  load();
+</script>
+</body>
+</html>

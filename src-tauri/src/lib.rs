@@ -19,6 +19,7 @@ mod memclean;
 mod mod_versioning;
 mod news;
 mod news_translation;
+mod recommend;
 mod overlay;
 mod overlay_session;
 mod resource;
@@ -252,6 +253,18 @@ struct AppSettings {
     developer_mode: bool,
     #[serde(default)]
     steam_account_hidden: bool,
+    /// 「通用 › 资源中心」：关闭后在资源中心隐藏「UP 推荐」入口，也不再请求推荐数据。
+    /// 缺失 = 显示（保持旧版本行为）。
+    #[serde(default)]
+    up_recommend_hidden: bool,
+    /// 「启动页账户」：用户自定义的显示名（覆盖 Steam Persona 名）。
+    /// 空 / 缺失 = 用 Steam 的 PersonaName；与是否登录 Steam 无关。
+    #[serde(default)]
+    custom_display_name: Option<String>,
+    /// 「启动页账户」：用户自定义的头像图片路径（已复制到 `.pzmanager/avatar/`）。
+    /// 空 / 缺失 = 默认首字母头像。
+    #[serde(default)]
+    custom_avatar_path: Option<String>,
     /// 「静默内存清理」（设置 › 启动）：系统内存占用达到阈值时在后台自动清理一次。
     #[serde(default)]
     silent_memory_cleanup: bool,
@@ -273,6 +286,13 @@ struct AppSettings {
     /// 直接用游戏目录自带的 jre64 启动，并把创意工坊模组联接进 Zomboid\mods。
     #[serde(default)]
     launch_from_game_files: bool,
+    /// 「自定义游戏路径」：开启后游戏目录 / 版本 / 模组都以 `custom_game_path` 为准，
+    /// 启动强制走游戏文件（等同于离线启动），不再经过 Steam 登录 / Steam 启动。
+    #[serde(default)]
+    custom_game_path_enabled: bool,
+    /// 自定义的游戏安装目录（`ProjectZomboid64.exe` 所在目录）。
+    #[serde(default)]
+    custom_game_path: Option<String>,
     /// 「激进内存清理」：常规清理之外，再把系统的已修改页 / 待机缓存还给空闲列表。
     #[serde(default)]
     aggressive_memory_clean: bool,
@@ -667,7 +687,7 @@ fn steam_manifest_value_for_game(game_path: &Path, key: &str) -> Option<String> 
 
 fn version_context() -> Result<VersionContext, String> {
     let game_path = detected_game_path().ok_or_else(|| {
-        "未检测到 Project Zomboid 安装目录，请先确认 Steam 已安装游戏。".to_string()
+        "未检测到 Project Zomboid 安装目录，请先确认 Steam 已安装游戏，或在「游戏管理 › 支持库」设置自定义游戏路径。".to_string()
     })?;
     let (store_path, parallel) = configured_version_options()?;
     versioning::ensure_store_outside_root(&store_path, &game_path)?;
@@ -2639,16 +2659,12 @@ fn apply_launch_loader(
     policy_agent: Option<&str>,
     fast_launch_agent: Option<&str>,
 ) -> Result<bool, String> {
-    let roots = steam_roots();
-    let libraries = all_libraries_from_roots(&roots);
-    let Some(game_path) = libraries
-        .iter()
-        .find_map(|library| game_path_from_library(library))
-    else {
+    // 与启动/版本/模组一致：自定义游戏路径优先，其次才是 Steam 库。
+    let Some(game_path) = project_zomboid_install_path() else {
         return Ok(false);
     };
     apply_launch_loader_at_paths(
-        Path::new(&game_path),
+        &game_path,
         memory_mb,
         policy_agent,
         fast_launch_agent,
@@ -3094,7 +3110,11 @@ fn launch_project_zomboid(
 
     #[cfg(windows)]
     {
-        let from_files = matches!(launch_source.as_deref(), Some("files"));
+        // 「自定义游戏路径」打开时强制从游戏文件启动：这条路径不经过 Steam，
+        // 即使前端仍传来默认启动来源也一样（=禁用 Steam 登录 / Steam 启动）。
+        let custom_path_active = custom_game_path_active();
+        let from_files =
+            custom_path_active || matches!(launch_source.as_deref(), Some("files"));
         let total_memory_mb = system_memory_mb()?;
         validate_memory_limit_mb(memory_mb, total_memory_mb)?;
         log_zombie_buddy_support_notice();
@@ -3579,6 +3599,11 @@ pub fn run() {
             save_memory_limit,
             save_developer_mode,
             save_steam_account_hidden,
+            save_up_recommend_hidden,
+            save_custom_display_name,
+            save_custom_avatar,
+            read_custom_avatar,
+            save_custom_game_path,
             save_pause_music_on_launch,
             save_launch_from_game_files,
             read_game_options,
@@ -3707,6 +3732,7 @@ pub fn run() {
             fetch_minecraft_versions,
             fetch_developer_news,
             translate_developer_news_batch,
+            fetch_up_recommendations,
             check_launcher_update
         ])
         .run(tauri::generate_context!())
@@ -3739,4 +3765,10 @@ async fn fetch_developer_news(
 #[tauri::command]
 async fn check_launcher_update() -> Result<update::LauncherUpdateStatus, String> {
     update::fetch_launcher_update(update::UPDATE_FEED_URL).await
+}
+
+/// 「资源中心 › UP 推荐」：拉取官网静态 recommend.json。
+#[tauri::command]
+async fn fetch_up_recommendations() -> Result<recommend::UpRecommendFeed, String> {
+    recommend::fetch_up_recommendations(recommend::RECOMMEND_FEED_URL).await
 }

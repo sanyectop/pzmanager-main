@@ -1,7 +1,7 @@
 {
   "name": "pzmanager",
   "private": true,
-  "version": "1.7.261114",
+  "version": "1.8.261206",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {

@@ -275,6 +275,26 @@ pub(crate) fn get_app_settings() -> Result<AppSettings, String> {
         .map(|argument| argument.trim().to_string())
         .filter(|argument| !argument.is_empty())
         .collect();
+    // 自定义游戏路径：空白按「没配」处理；开关打开但路径为空时视为未启用，
+    // 免得界面显示"自定义已开"却完全没有路径可用。
+    settings.custom_game_path = settings
+        .custom_game_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if settings.custom_game_path.is_none() {
+        settings.custom_game_path_enabled = false;
+    }
+    // 启动页账户：显示名归一化；头像文件被删掉时回落默认头像。
+    settings.custom_display_name = settings
+        .custom_display_name
+        .as_deref()
+        .and_then(normalize_custom_display_name);
+    settings.custom_avatar_path = settings.custom_avatar_path.filter(|path| {
+        let path = Path::new(path);
+        image_file(path) && is_regular_file(path)
+    });
     Ok(settings)
 }
 
@@ -360,6 +380,171 @@ pub(crate) fn save_pause_music_on_launch(enabled: bool) -> Result<(), String> {
 pub(crate) fn save_steam_account_hidden(hidden: bool) -> Result<(), String> {
     update_app_settings(|settings| settings.steam_account_hidden = hidden)?;
     Ok(())
+}
+
+/// 「通用 › 资源中心」：关闭后在资源中心隐藏「UP 推荐」入口，也不再请求推荐数据。
+#[tauri::command]
+pub(crate) fn save_up_recommend_hidden(hidden: bool) -> Result<(), String> {
+    update_app_settings(|settings| settings.up_recommend_hidden = hidden)?;
+    Ok(())
+}
+
+/// 启动页账户显示名：去掉首尾空白与控制字符，最多 32 个字符；空 = 恢复 Steam 默认名。
+pub(crate) const CUSTOM_DISPLAY_NAME_MAX_CHARS: usize = 32;
+
+pub(crate) fn normalize_custom_display_name(value: &str) -> Option<String> {
+    let cleaned: String = value
+        .trim()
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(CUSTOM_DISPLAY_NAME_MAX_CHARS)
+        .collect();
+    (!cleaned.trim().is_empty()).then(|| cleaned.trim().to_string())
+}
+
+/// 自定义头像的存放目录（复制进启动器数据目录，避免用户删源文件后头像消失）。
+pub(crate) fn custom_avatar_directory() -> Result<PathBuf, String> {
+    Ok(pzmanager_directory()?.join("avatar"))
+}
+
+/// 「启动页账户 › 显示名」：立即落盘；空串 = 恢复默认（Steam Persona 名）。
+#[tauri::command]
+pub(crate) fn save_custom_display_name(name: String) -> Result<Option<String>, String> {
+    let normalized = normalize_custom_display_name(&name);
+    update_app_settings(|settings| settings.custom_display_name = normalized.clone())?;
+    Ok(normalized)
+}
+
+/// 「启动页账户 › 头像」：把选中的图片复制到 `.pzmanager/avatar/` 并立即落盘。
+/// 传空路径 = 恢复默认头像（只清设置，不动磁盘上已有的图片）。
+#[tauri::command(async)]
+pub(crate) fn save_custom_avatar(source_path: String) -> Result<Option<String>, String> {
+    let trimmed = source_path.trim();
+    if trimmed.is_empty() {
+        update_app_settings(|settings| settings.custom_avatar_path = None)?;
+        return Ok(None);
+    }
+    let source = Path::new(trimmed);
+    if !image_file(source) || !is_regular_file(source) {
+        return Err("请选择有效的图片文件（PNG / JPG / WebP / BMP / GIF）".to_string());
+    }
+    let directory = custom_avatar_directory()?;
+    fs::create_dir_all(&directory).map_err(|error| format!("创建头像目录失败: {error}"))?;
+    // 用户直接从 .pzmanager/avatar 里选当前头像：已经在托管目录里，直接落盘，
+    // 不能走下面的"清旧头像 + 复制"（会先把自己删掉）。
+    if let (Ok(root), Ok(existing)) = (
+        fs::canonicalize(&directory),
+        fs::canonicalize(source),
+    ) {
+        if existing.starts_with(&root) {
+            let stored = existing.to_string_lossy().into_owned();
+            update_app_settings(|settings| settings.custom_avatar_path = Some(stored.clone()))?;
+            return Ok(Some(stored));
+        }
+    }
+    // 清掉旧头像，保证目录里只会有一份当前头像。
+    let extension = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| "无法读取图片扩展名".to_string())?;
+    let destination = directory.join(format!("avatar.{extension}"));
+    // 先复制成功再清旧文件：复制失败时原来的头像不会被提前删掉。
+    fs::copy(source, &destination).map_err(|error| format!("复制头像失败: {error}"))?;
+    if let Ok(entries) = fs::read_dir(&directory) {
+        for entry in entries.flatten() {
+            if entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("avatar."))
+                && entry.path() != destination
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+    let stored = destination.to_string_lossy().into_owned();
+    update_app_settings(|settings| settings.custom_avatar_path = Some(stored.clone()))?;
+    Ok(Some(stored))
+}
+
+/// 读取自定义头像字节：只允许读取启动器头像目录里的图片，供前端转 object URL。
+#[tauri::command(async)]
+pub(crate) fn read_custom_avatar() -> Result<tauri::ipc::Response, String> {
+    let path = load_app_settings_at(&app_settings_path()?)
+        .ok()
+        .and_then(|settings| settings.custom_avatar_path)
+        .ok_or_else(|| "还没有设置自定义头像".to_string())?;
+    let path = PathBuf::from(path);
+    let allowed_root = fs::canonicalize(custom_avatar_directory()?)
+        .map_err(|_| "还没有设置自定义头像".to_string())?;
+    let canonical = fs::canonicalize(&path)
+        .map_err(|_| "自定义头像文件不存在，请重新选择".to_string())?;
+    if !canonical.starts_with(&allowed_root)
+        || !image_file(&canonical)
+        || !is_regular_file(&canonical)
+    {
+        return Err("自定义头像路径无效".to_string());
+    }
+    fs::read(&canonical)
+        .map(tauri::ipc::Response::new)
+        .map_err(|error| format!("读取自定义头像失败: {error}"))
+}
+
+/// 「自定义游戏路径」保存结果：前端据此同步开关与输入框。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CustomGamePathState {
+    pub(crate) enabled: bool,
+    pub(crate) path: String,
+}
+
+/// 「支持库 › 游戏目录 › 自定义游戏路径」：开启时校验目录并立即生效。
+/// 开启后启动强制走游戏文件（不经过 Steam 登录 / Steam 启动）。
+#[tauri::command]
+pub(crate) fn save_custom_game_path(enabled: bool, path: String) -> Result<CustomGamePathState, String> {
+    let trimmed = path.trim().to_string();
+    if enabled {
+        if trimmed.is_empty() {
+            return Err("请先选择 Project Zomboid 游戏目录".to_string());
+        }
+        let candidate = PathBuf::from(&trimmed);
+        if !valid_custom_game_path(&candidate) {
+            return Err(
+                "所选目录不是有效的 Project Zomboid 安装目录（缺少 ProjectZomboid64.exe / .bat）"
+                    .to_string(),
+            );
+        }
+        let normalized = fs::canonicalize(&candidate)
+            .unwrap_or(candidate)
+            .to_string_lossy()
+            .into_owned();
+        update_app_settings(|settings| {
+            settings.custom_game_path_enabled = true;
+            settings.custom_game_path = Some(normalized.clone());
+        })?;
+        launcher_log::info(&format!("已启用自定义游戏路径：{normalized}（启动不再经过 Steam）"));
+        return Ok(CustomGamePathState {
+            enabled: true,
+            path: normalized,
+        });
+    }
+
+    // 关闭：保留用户已有的路径（换目录时不必重新选），空串 = 一起清掉。
+    let kept = if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.clone())
+    };
+    update_app_settings(|settings| {
+        settings.custom_game_path_enabled = false;
+        settings.custom_game_path = kept.clone();
+    })?;
+    launcher_log::info("已关闭自定义游戏路径，恢复 Steam 探测。");
+    Ok(CustomGamePathState {
+        enabled: false,
+        path: kept.unwrap_or_default(),
+    })
 }
 
 #[tauri::command]
@@ -503,10 +688,17 @@ pub(crate) fn save_jar_mod_use_disk_state_on_startup(enabled: bool) -> Result<()
 #[tauri::command(async)]
 pub(crate) fn save_memory_limit(memory_mb: u64) -> Result<(), String> {
     validate_memory_limit_mb(memory_mb, system_memory_mb()?)?;
-    let steam_configs = current_steam_config_paths();
-    if steam_configs.is_empty() {
-        return Err("找不到 Steam localconfig.vdf".to_string());
-    }
+    // 自定义游戏路径下不走 Steam：没有 localconfig.vdf 也要能改内存，
+    // 内存上限会写进游戏目录的 JSON / BAT（file 启动读的就是这两份）。
+    let steam_configs = if custom_game_path_active() {
+        Vec::new()
+    } else {
+        let configs = current_steam_config_paths();
+        if configs.is_empty() {
+            return Err("找不到 Steam localconfig.vdf".to_string());
+        }
+        configs
+    };
     // Steam 启动项里的 agent 按当前方案处理：方案 = 不使用加载器时**摘掉**，
     // 否则改一次内存上限就会把 -agentlib:zbNative 偷偷写回 Steam 配置。
     // 方案读取放在 update_app_settings 的锁内（读改写一体的旧写法在这里等价，
@@ -523,14 +715,16 @@ pub(crate) fn save_memory_limit(memory_mb: u64) -> Result<(), String> {
             .unwrap_or_else(|| DEFAULT_MOD_LOADER_SCHEME.to_string())
         // guard 在此 drop
     };
-    patch_steam_launch_options_at_paths(
-        &steam_configs,
-        Some(memory_mb),
-        &[],
-        normalize_mod_loader_scheme(&policy_agent)
-            .as_deref()
-            .and_then(mod_loader_policy_agent),
-    )?;
+    if !steam_configs.is_empty() {
+        patch_steam_launch_options_at_paths(
+            &steam_configs,
+            Some(memory_mb),
+            &[],
+            normalize_mod_loader_scheme(&policy_agent)
+                .as_deref()
+                .and_then(mod_loader_policy_agent),
+        )?;
+    }
     // 同一份内存上限也写进游戏目录的 JSON / BAT，避免那里残留的旧 -Xmx 覆盖设置。
     force_zombie_buddy_policy(Some(memory_mb))?;
     update_app_settings(|settings| settings.memory_limit_mb = Some(memory_mb))?;

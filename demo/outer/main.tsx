@@ -82,7 +82,7 @@ function Outer() {
   const [minimized, setMinimized] = useState(false);
   const [closed, setClosed] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  const [now] = useState(() => Date.now());
   const [game, setGame] = useState<GameModel>(INITIAL_GAME);
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
 
@@ -116,11 +116,6 @@ function Outer() {
       if (active) setSeasonFeatures(features);
     });
     return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -253,7 +248,13 @@ function Outer() {
   }, [maximized, iframeKey]);
 
   const seasonal = !wallpaper.backgroundPath || wallpaper.backgroundPath.startsWith("builtin:");
-  const effect = wallpaperEffectAt(new Date(now), normalizeWallpaperEffectSettings(wallpaper.wallpaperEffect), seasonFeatures);
+  // 背景固定为「进入启动器首页（加载动画播完）那一刻的首帧」：用真实 pin 模型把时间冻结在 now，
+  // 四季权重与昼夜调色不再每秒变化；配合下面的 idSuffix 关闭粒子 canvas，移动端不再逐帧重绘模糊背景。
+  const effect = wallpaperEffectAt(
+    new Date(now),
+    { ...normalizeWallpaperEffectSettings(wallpaper.wallpaperEffect), pinned: true, pinnedAt: now },
+    seasonFeatures,
+  );
 
   const gameShown = game.active && !game.minimized && !closed;
   const launcherShown = !closed && !minimized;
@@ -303,7 +304,7 @@ function Outer() {
     <div className="demo-stage">
       <div aria-hidden="true" className="demo-bg">
         {seasonal ? (
-          <SeasonalWallpaper effect={effect} />
+          <SeasonalWallpaper effect={effect} idSuffix="static" />
         ) : wallpaper.backgroundUrl ? (
           <img alt="" className="demo-bg-img" src={wallpaper.backgroundUrl} />
         ) : null}

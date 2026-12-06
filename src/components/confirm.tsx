@@ -23,10 +23,14 @@ export function ConfirmDialog({
   closing,
   request,
   onAction,
+  elevated = false,
 }: {
   closing: boolean;
   request: ConfirmRequest;
   onAction: (value: string) => void;
+  /** 抬高到标题栏之上：隐私协议遮罩（z-index 比标题栏还高）开着时，
+   *  确认框必须盖住它，否则「不同意并退出」的二次确认会被压在下层。 */
+  elevated?: boolean;
 }) {
   const cancelValue = request.cancelValue ?? request.actions[request.actions.length - 1].value;
   const primaryRef = useRef<HTMLButtonElement | null>(null);
@@ -46,7 +50,7 @@ export function ConfirmDialog({
   return (
     <Portal>
       <Box
-        className={`pz-resource-file-overlay${closing ? " is-closing" : ""}`}
+        className={`pz-resource-file-overlay${elevated ? " pz-confirm-overlay-elevated" : ""}${closing ? " is-closing" : ""}`}
         onClick={() => onAction(cancelValue)}
       >
         <Box

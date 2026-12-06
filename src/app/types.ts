@@ -9,7 +9,13 @@ export type SteamProfile = {
 
 export type ProjectZomboidPaths = {
   profile: SteamProfile | null;
+  /** 实际生效的游戏目录：启用自定义游戏路径时是自定义目录。 */
   installPath: string | null;
+  /** Steam 库里探测到的游戏目录（自定义路径启用时仍会探测，供界面展示）。 */
+  steamInstallPath: string | null;
+  /** 用户配置的自定义游戏路径（无论开关是否打开）；null = 未配置。 */
+  customGamePath: string | null;
+  customGamePathEnabled: boolean;
   workshopPath: string | null;
   zombieBuddy: {
     available: boolean;
@@ -259,7 +265,7 @@ export type ActivePage = "launch" | "overview" | "shots" | "shaderpacks" | "vers
 
 export type ModManagementPage = "lua" | "jar";
 
-export type ResourceCenterPage = "workshop" | "shaderDownload" | "developerNews";
+export type ResourceCenterPage = "workshop" | "shaderDownload" | "developerNews" | "upRecommend";
 
 export type SettingsPage =
   | "about"
@@ -401,6 +407,50 @@ export type DeveloperNewsResponse = {
   translationJobs: Array<{ sid: string; text: string }>;
 };
 
+/** 「资源中心 › UP 推荐」：官网 recommend.json 的镜像（后端已做 URL/长度归一化）。 */
+export type UpRecommendAd = {
+  id: string;
+  title: string;
+  description: string;
+  url: string;
+  image: string | null;
+  badge: string | null;
+  /** blue / violet / cyan / orange / green；null = 前端按序回落。 */
+  accent: string | null;
+};
+
+export type UpRecommendItem = {
+  id: string;
+  /** github / bilibili / video / web。 */
+  kind: string;
+  title: string;
+  description: string;
+  url: string;
+  cover: string | null;
+  author: string | null;
+  tags: string[];
+  badge: string | null;
+  /** 视频时长、Star 数等附加展示信息。 */
+  meta: string | null;
+};
+
+export type UpRecommendGroup = {
+  id: string;
+  title: string;
+  description: string;
+  items: UpRecommendItem[];
+};
+
+export type UpRecommendFeed = {
+  version: number;
+  /** 手动维护的更新日期（YYYY-MM-DD 等），仅展示。 */
+  updatedAt: string;
+  title: string;
+  subtitle: string;
+  ads: UpRecommendAd[];
+  groups: UpRecommendGroup[];
+};
+
 export type ResourceFile = {
   resourceId: string;
   name: string;
@@ -433,6 +483,12 @@ export type MinecraftVersionOption = {
 export type AppSettings = {
   developerMode: boolean;
   steamAccountHidden: boolean;
+  /** 「通用 › 资源中心」：关闭后在资源中心隐藏「UP 推荐」入口，也不再请求推荐数据。 */
+  upRecommendHidden?: boolean;
+  /** 启动页账户：自定义显示名（覆盖 Steam Persona 名）；null = 用 Steam 的。 */
+  customDisplayName?: string | null;
+  /** 启动页账户：自定义头像（已复制到 .pzmanager/avatar）；null = 默认首字母头像。 */
+  customAvatarPath?: string | null;
   backgroundPath: string | null;
   wallpaperEffect: unknown;
   shaderDownloadUrl: string | null;
@@ -471,6 +527,10 @@ export type AppSettings = {
   shaderpackOverrideEnabled?: boolean;
   /** 「从游戏文件启动（离线）」：勾选后「启动游戏」不经 Steam。缺失 = 关。 */
   launchFromGameFiles?: boolean;
+  /** 「自定义游戏路径」：开启后游戏目录以 customGamePath 为准，启动强制从游戏文件（禁用 Steam 登录/启动）。 */
+  customGamePathEnabled?: boolean;
+  /** 自定义游戏安装目录；null = 未配置。 */
+  customGamePath?: string | null;
   /** 「激进内存清理」：常规清理之外再清系统工作集、文件缓存、已修改页与待机缓存。 */
   aggressiveMemoryClean: boolean;
   /** 「Steam 网络加速」模式：auto / relay / direct；null = 没写过，按 auto。 */

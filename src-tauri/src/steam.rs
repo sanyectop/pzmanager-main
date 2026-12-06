@@ -7,6 +7,62 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use serde::Serialize;
 use crate::*;
+
+/// 读取设置里保存的自定义游戏路径（不管开关是否打开）；空 / 缺失 = None。
+pub(crate) fn saved_custom_game_path() -> Option<String> {
+    let settings = app_settings_path()
+        .and_then(|path| load_app_settings_at(&path))
+        .ok()?;
+    settings
+        .custom_game_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+/// 读取「自定义游戏路径」设置：只在开关打开、路径非空时返回。
+/// 不带目录校验，UI 需要展示用户配置的原始值。
+pub(crate) fn configured_custom_game_path() -> Option<String> {
+    let settings = app_settings_path()
+        .and_then(|path| load_app_settings_at(&path))
+        .ok()?;
+    if !settings.custom_game_path_enabled {
+        return None;
+    }
+    settings
+        .custom_game_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+/// 自定义游戏目录是否看起来像一份 Project Zomboid 安装：
+/// 目录存在，并且有启动器认得的任何一份启动文件。
+/// 不要求 `jre64`：校验只负责挡住"选错文件夹"，启动时再报具体缺什么。
+pub(crate) fn valid_custom_game_path(path: &Path) -> bool {
+    path.is_dir()
+        && ["ProjectZomboid64.exe", "ProjectZomboid64.bat", "ProjectZomboid64.json"]
+            .iter()
+            .any(|name| path.join(name).is_file())
+}
+
+/// 当前生效的自定义游戏目录（开关打开、目录存在且像一份游戏安装）。
+/// 关闭 / 路径失效时返回 None，调用方自行决定回落策略。
+pub(crate) fn custom_game_install_path() -> Option<PathBuf> {
+    let configured = configured_custom_game_path()?;
+    let path = PathBuf::from(configured);
+    valid_custom_game_path(&path).then_some(path)
+}
+
+/// 「自定义游戏路径」是否生效：为 true 时启动不再经过 Steam。
+/// 只看开关与是否填了路径，不看目录当前是否可访问（移动硬盘拔掉时
+/// 启动应当明确报错，而不是悄悄回落到 Steam 里那份游戏）。
+pub(crate) fn custom_game_path_active() -> bool {
+    configured_custom_game_path().is_some()
+}
+
 pub(crate) fn steam_user_data_id(profile: &SteamProfile) -> Option<String> {
     const STEAM_ID_64_BASE: u64 = 76_561_197_960_265_728;
 
@@ -120,7 +176,13 @@ pub(crate) fn library_paths_from_config(steam_root: &Path) -> Vec<PathBuf> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectZomboidPaths {
     pub(crate) profile: Option<SteamProfile>,
+    /// 实际生效的游戏目录：启用自定义路径时是自定义目录，否则是 Steam 探测结果。
     pub(crate) install_path: Option<String>,
+    /// Steam 库里探测到的游戏目录（自定义路径启用时仍会探测，供界面展示）。
+    pub(crate) steam_install_path: Option<String>,
+    /// 用户配置的自定义游戏路径（无论开关是否打开；未配置 = None）。
+    pub(crate) custom_game_path: Option<String>,
+    pub(crate) custom_game_path_enabled: bool,
     pub(crate) workshop_path: Option<String>,
     pub(crate) zombie_buddy: ZombieBuddyStatus,
     pub(crate) pz_optimization: PzOptimizationStatus,
@@ -212,9 +274,20 @@ pub(crate) fn find_project_zomboid_paths() -> Result<ProjectZomboidPaths, String
 
     #[cfg(windows)]
     {
+        // 自定义游戏路径：开关打开时 install_path 以它为准；Steam 探测继续跑，
+        // 账号 / 创意工坊 / 支持组件仍从 Steam 拿（非 Steam 安装也不影响这些）。
+        let saved_custom_path = saved_custom_game_path();
+        let custom_path_enabled = configured_custom_game_path().is_some();
+        let custom_install_path = configured_custom_game_path()
+            .map(PathBuf::from)
+            .filter(|path| valid_custom_game_path(path));
+
         let mut paths = ProjectZomboidPaths {
             profile: None,
             install_path: None,
+            steam_install_path: None,
+            custom_game_path: saved_custom_path,
+            custom_game_path_enabled: custom_path_enabled,
             workshop_path: None,
             zombie_buddy: ZombieBuddyStatus {
                 available: false,
@@ -254,8 +327,8 @@ pub(crate) fn find_project_zomboid_paths() -> Result<ProjectZomboidPaths, String
             for library in libraries {
                 let library_game_path = game_path_from_library(&library);
                 let library_workshop_path = workshop_path_from_library(&library);
-                if paths.install_path.is_none() {
-                    paths.install_path = library_game_path.clone();
+                if paths.steam_install_path.is_none() {
+                    paths.steam_install_path = library_game_path.clone();
                 }
                 if paths.workshop_path.is_none() {
                     paths.workshop_path = library_workshop_path.clone();
@@ -263,10 +336,21 @@ pub(crate) fn find_project_zomboid_paths() -> Result<ProjectZomboidPaths, String
             }
         }
 
+        // 自定义路径优先；开关打开但目录不存在时不回落到 Steam（否则会静默启动另一份游戏）。
+        paths.install_path = if custom_path_enabled {
+            custom_install_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned())
+        } else {
+            paths.steam_install_path.clone()
+        };
+
+        // 自定义路径下没有 Steam 启动项可以写，状态里不再要求 Steam LaunchOptions。
         paths.zombie_buddy = zombie_buddy_status(
             paths.install_path.as_deref().map(Path::new),
             zombie_buddy_source.as_deref(),
             &selected_steam_configs,
+            !custom_path_enabled,
         );
         paths.viewpoint_3d =
             viewpoint_three_d_status(paths.install_path.as_deref().map(Path::new), &all_libraries);

@@ -11,6 +11,7 @@ import {
 } from "./state";
 import { operationRunning, requestOperationCancel, startGameVersionOperation, startModVersionOperation, downloadShaderFile } from "./operations";
 import type { ResourceFile, ResourceVersionPack, WorkshopItem } from "../../src/app/types";
+import recommendFeed from "../../docs/promo/release-page/recommend.json";
 
 const DAY = 86400;
 const NOW_SEC = Math.floor(Date.now() / 1000);
@@ -221,6 +222,15 @@ export async function translateNewsBatch(args: { jobs?: Array<{ sid: string; tex
   });
 }
 
+/* ---------- UP 推荐 ---------- */
+
+export async function fetchUpRecommendations(): Promise<unknown> {
+  await delay(420 + Math.random() * 380);
+  // 演示直接复用官网的 recommend.json，避免演示数据与真实推荐脱节。
+  return recommendFeed;
+}
+
+
 /* ---------- 版本库 ---------- */
 
 export function versionStatus(): unknown {
@@ -304,6 +314,7 @@ export const contentCommands: Record<string, (args: Record<string, unknown>) => 
   download_shader_file: async (args) => downloadShaderFile(args as unknown as { downloadId: string; url: string; fileName: string; directory: string; threads: number }),
   fetch_developer_news: fetchDeveloperNews,
   translate_developer_news_batch: translateNewsBatch,
+  fetch_up_recommendations: fetchUpRecommendations,
 
   get_version_status: async () => {
     await delay(200 + Math.random() * 200);

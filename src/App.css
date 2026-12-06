@@ -4055,6 +4055,56 @@ body {
   display: none;
 }
 
+/* 启动页账户：头像 / 用户名都可以点击（更换、恢复默认）。
+   两者都是无底色的按钮，视觉上保持纯文本；hover 时给一点可点击的反馈。 */
+.pz-account-avatar-button {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pz-radius-pill);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    transform var(--pz-dur-tap) var(--pz-ease-out),
+    box-shadow var(--pz-dur-tap) ease;
+}
+
+.pz-account-avatar-button:hover:not(:disabled) {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 2px rgb(var(--pz-accent-rgb) / 45%);
+}
+
+.pz-account-avatar-button:focus-visible,
+.pz-account-name-button:focus-visible {
+  outline: 2px solid rgb(var(--pz-accent-rgb) / 65%);
+  outline-offset: 2px;
+}
+
+.pz-account-name-button {
+  display: block;
+  max-width: 13rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--pz-text-strong);
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--pz-dur-tap) ease;
+}
+
+.pz-account-name-button:hover:not(:disabled) {
+  color: rgb(var(--pz-accent-rgb));
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 .pz-steam-id-toggle {
   display: grid;
   min-width: 0;
@@ -4331,6 +4381,345 @@ body {
 
 .pz-launch-argument-action {
   flex: 0 0 auto;
+}
+
+/* 资源中心 › UP 推荐：顶部广告位 + 紧凑链接列表（比官网页面更轻） */
+.pz-up-recommend-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pz-up-recommend-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem clamp(1rem, 2vw, 1.5rem) 2.5rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.pz-up-section-title {
+  color: var(--pz-text-strong);
+  font-size: var(--pz-font-base);
+  font-weight: 700;
+}
+
+.pz-up-ad-section {
+  margin-bottom: 1.4rem;
+}
+
+.pz-up-ad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.7rem;
+  justify-content: start;
+}
+
+.pz-up-ad-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.7rem;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-width: 20rem;
+  min-height: 0;
+  justify-self: start;
+  padding: 0.85rem 1rem;
+  border: 0;
+  border-radius: var(--pz-radius-lg);
+  overflow: hidden;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 8px 22px rgba(17, 24, 39, 0.18);
+  transition:
+    transform var(--pz-dur-tap) var(--pz-ease-out),
+    box-shadow 0.2s ease;
+}
+
+/* 有广告图时整张图铺满卡片（图片本身带文案），只保留角标。 */
+.pz-up-ad-has-image {
+  padding: 0;
+}
+
+.pz-up-ad-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pz-up-ad-has-image .pz-up-ad-badge-row {
+  position: absolute;
+  z-index: 1;
+  top: 0.6rem;
+  left: 0.7rem;
+  right: 0.7rem;
+}
+
+.pz-up-ad-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(17, 24, 39, 0.24);
+}
+
+.pz-up-ad-card:focus-visible {
+  outline: 2px solid rgb(var(--pz-accent-rgb) / 65%);
+  outline-offset: 2px;
+}
+
+.pz-up-accent-blue { background-image: linear-gradient(135deg, #2b7de0, #7c5cff); }
+.pz-up-accent-violet { background-image: linear-gradient(135deg, #7c5cff, #e05cb0); }
+.pz-up-accent-cyan { background-image: linear-gradient(135deg, #0e9aa7, #2b7de0); }
+.pz-up-accent-orange { background-image: linear-gradient(135deg, #e07b2b, #e04b7c); }
+.pz-up-accent-green { background-image: linear-gradient(135deg, #1f9d62, #0e9aa7); }
+
+.pz-up-ad-badge {
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #fff !important;
+}
+
+.pz-up-ad-title {
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-up-ad-desc {
+  margin-top: 0.2rem;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: var(--pz-font-xs);
+  line-height: 1.5;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pz-up-ad-card .pz-external-arrow-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  opacity: 0.85;
+}
+
+.pz-up-group + .pz-up-group {
+  margin-top: 1.4rem;
+}
+
+/* 16:9 横幅卡片轮播：每 5 秒自动前进一项（计时逻辑在 recommend.tsx）。 */
+.pz-up-carousel-track {
+  display: flex;
+  gap: 0.7rem;
+  margin: -2px;
+  padding: 2px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+}
+
+.pz-up-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.pz-up-carousel-track::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.pz-up-card {
+  position: relative;
+  flex: 0 0 clamp(16rem, 46%, 24rem);
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid var(--pz-line);
+  border-radius: var(--pz-radius-lg);
+  overflow: hidden;
+  background-color: var(--pz-surface-card);
+  background-position: center;
+  background-size: cover;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  scroll-snap-align: start;
+  isolation: isolate;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.pz-up-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 16, 30, 0.12) 0%,
+    rgba(10, 16, 30, 0.58) 55%,
+    rgba(10, 16, 30, 0.92) 100%
+  );
+}
+
+.pz-up-card[data-kind="github"] { background-image: linear-gradient(135deg, #24292f, #4b5563 60%, #2b7de0); }
+.pz-up-card[data-kind="bilibili"] { background-image: linear-gradient(135deg, #ff6699, #fb7299 55%, #ff9db5); }
+.pz-up-card[data-kind="video"] { background-image: linear-gradient(135deg, #2b7de0, #22b8cf 55%, #7c5cff); }
+.pz-up-card[data-kind="web"] { background-image: linear-gradient(135deg, #0e9aa7, #22b8cf 55%, #7c5cff); }
+
+.pz-up-card-cover {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pz-up-card:hover {
+  border-color: var(--pz-accent-line-strong);
+  box-shadow: var(--pz-shadow-menu);
+  transform: translateY(-3px);
+}
+
+.pz-up-card:focus-visible {
+  outline: 2px solid rgb(var(--pz-accent-rgb) / 65%);
+  outline-offset: 2px;
+}
+
+.pz-up-card-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+}
+
+.pz-up-card-kind {
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background: rgba(10, 16, 30, 0.58) !important;
+  color: #fff !important;
+}
+
+.pz-up-card-badge {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #1a1d23 !important;
+}
+
+.pz-up-card-title {
+  width: 100%;
+  min-width: 0;
+  color: #fff;
+  font-size: var(--pz-font-base);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.pz-up-card-desc {
+  margin-top: 0.15rem;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--pz-font-xs);
+  line-height: 1.45;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.pz-up-card-tag {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--pz-radius-pill);
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: var(--pz-font-2xs);
+  font-weight: 700;
+}
+
+.pz-up-card-author {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--pz-font-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-up-card .pz-external-arrow-icon {
+  flex: 0 0 auto;
+  width: 0.85rem;
+  height: 0.85rem;
+  color: #fff;
+}
+
+.pz-up-recommend-footnote {
+  margin-top: 1rem;
+  color: var(--pz-text-subtle);
+  font-size: var(--pz-font-2xs);
+  line-height: 1.6;
+}
+
+/* 推荐底线：广告边界承诺，放在推荐列表下方。 */
+.pz-up-principles {
+  margin-top: 1.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--pz-line);
+  border-radius: var(--pz-radius-lg);
+  background: var(--pz-surface-card);
+}
+
+.pz-up-principles-sub {
+  margin-top: 0.35rem;
+  color: var(--pz-text-muted);
+  font-size: var(--pz-font-xs);
+}
+
+.pz-up-principle-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--pz-fill-accent);
+  color: var(--pz-accent-strong);
+  font-size: var(--pz-font-xs);
+  font-weight: 800;
+}
+
+.pz-up-principle-title {
+  color: var(--pz-text-strong);
+  font-size: var(--pz-font-base);
+  font-weight: 700;
+}
+
+.pz-up-principle-desc {
+  color: var(--pz-text-muted);
+  font-size: var(--pz-font-xs);
+  line-height: 1.6;
+}
+
+.pz-up-principle-promise {
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--pz-line);
+  color: var(--pz-text-muted);
+  font-size: var(--pz-font-xs);
+}
+
+@media (max-width: 640px) {
+  .pz-up-card {
+    flex-basis: 100%;
+  }
 }
 
 /* Developer news */
@@ -4774,6 +5163,7 @@ body {
 
 .pz-mod-preset-item:hover .pz-scroll-label.is-overflowing .pz-scroll-label-text,
 .pz-mod-preset-apply:focus-visible .pz-scroll-label.is-overflowing .pz-scroll-label-text,
+.pz-scroll-label[data-auto="true"].is-overflowing .pz-scroll-label-text,
 .pz-scroll-label.is-overflowing:hover .pz-scroll-label-text {
   /* 文字层按内容宽度铺开、自己不再裁切，交给外层 .pz-scroll-label 裁切；
      否则平移的仍是被自己裁掉的那一段，滚不出后半截文字。 */
@@ -4805,6 +5195,7 @@ body {
   /* 减弱动效时不滚，退回省略号。 */
   .pz-mod-preset-item:hover .pz-scroll-label.is-overflowing .pz-scroll-label-text,
   .pz-mod-preset-apply:focus-visible .pz-scroll-label.is-overflowing .pz-scroll-label-text,
+  .pz-scroll-label[data-auto="true"].is-overflowing .pz-scroll-label-text,
   .pz-scroll-label.is-overflowing:hover .pz-scroll-label-text {
     width: auto;
     overflow: hidden;
@@ -5570,6 +5961,13 @@ body {
 
 .pz-privacy-overlay.is-closing .pz-privacy-dialog {
   animation: pz-resource-dialog-out var(--pz-dur-exit) ease both;
+}
+
+/* 隐私协议强制遮罩打开时的二次确认框（「不同意并退出」）：
+   隐私遮罩是 --pz-z-titlebar + 1，普通确认框只有 --pz-z-dialog，会被压在下面看不见，
+   所以这里把确认遮罩抬到隐私遮罩之上（见 confirm.tsx 的 elevated）。 */
+.pz-confirm-overlay-elevated {
+  z-index: calc(var(--pz-z-titlebar) + 2);
 }
 
 /* 强制遮罩（隐私协议）打开时标题栏被压暗，不再需要实时背景模糊。 */

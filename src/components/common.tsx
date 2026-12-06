@@ -311,7 +311,7 @@ export function ShotThumbnail({ name, source = "viewpoint" }: { name: string; so
 
 /** 侧栏里放不下的长名字：平时省略号，悬停（或键盘聚焦）时来回滚动，露出完整名称。
     只在真的溢出时滚——短名字不动，也不会把行撑宽。 */
-export function ScrollingLabel({ text }: { text: string }) {
+export function ScrollingLabel({ text, auto = false }: { text: string; auto?: boolean }) {
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const textRef = useRef<HTMLSpanElement | null>(null);
   const [distance, setDistance] = useState(0);
@@ -338,6 +338,7 @@ export function ScrollingLabel({ text }: { text: string }) {
   return (
     <span
       className={`pz-scroll-label${distance > 0 ? " is-overflowing" : ""}`}
+      data-auto={auto ? "true" : undefined}
       ref={containerRef}
     >
       {/* 位移和动画时长必须挂在真正滚动的文字层上：animation-* 不会从父元素继承。 */}

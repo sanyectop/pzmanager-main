@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06",
+  "title": "UP 推荐",
+  "subtitle": "工具、教程与创作者内容。广告位用于支持启动器持续维护，内容由叁葉手动更新。",
+  "ads": [
+    {
+      "id": "ad-0play",
+      "title": "24 小时僵尸毁灭工程联机服务器",
+      "description": "游友云服 · 全天候在线 · 低延迟不卡 · 今晚就开档",
+      "url": "https://yy.0play.cn/auth/register?ref=REFA643632E",
+      "image": "ads/0play.jpg",
+      "badge": "广告",
+      "accent": "orange"
+    }
+  ],
+  "groups": [
+    {
+      "id": "github-tools",
+      "title": "GitHub 工具",
+      "description": "手动整理的实用项目，点击卡片在浏览器打开。",
+      "items": [
+        {
+          "id": "ark-pixel-font",
+          "kind": "github",
+          "title": "方舟像素字体 Ark Pixel Font",
+          "description": "开源的泛拉丁与泛中日韩像素字体，黑体风格，适合像素风游戏、界面与工具。",
+          "url": "https://github.com/TakWolf/ark-pixel-font",
+          "cover": "https://raw.githubusercontent.com/TakWolf/ark-pixel-font/master/docs/readme-banner.png",
+          "author": "TakWolf",
+          "tags": [
+            "像素字体",
+            "CJK",
+            "开源"
+          ],
+          "badge": "推荐",
+          "meta": "★ 5.1k"
+        },
+        {
+          "id": "sjmcl",
+          "kind": "github",
+          "title": "SJMCL · Minecraft 启动器",
+          "description": "由 SJMC 社区打造的 Minecraft 启动器：多实例管理、资源下载、多账号与开放扩展系统。",
+          "url": "https://github.com/UNIkeEN/SJMCL",
+          "cover": "https://raw.githubusercontent.com/UNIkeEN/SJMCL/main/docs/figs/banner.png",
+          "author": "UNIkeEN",
+          "tags": [
+            "Minecraft",
+            "启动器",
+            "Tauri"
+          ],
+          "badge": null,
+          "meta": "★ 847"
+        },
+        {
+          "id": "pzmanager-main",
+          "kind": "github",
+          "title": "PZManager",
+          "description": "Project Zomboid 启动器与模组管理器，也就是你正在使用的这个工具。",
+          "url": "https://github.com/sanyectop/pzmanager-main",
+          "cover": "https://raw.githubusercontent.com/sanyectop/pzmanager-main/main/docs/promo/release-page/shots/01-launch.jpg",
+          "author": "sanyectop",
+          "tags": [
+            "僵尸毁灭工程",
+            "启动器",
+            "Rust"
+          ],
+          "badge": "本项目",
+          "meta": "★ 22"
+        },
+        {
+          "id": "xerj",
+          "kind": "github",
+          "title": "XERJ · AI 原生搜索引擎",
+          "description": "一个 Rust 二进制搞定代码、文档、日志与 PDF 索引，支持 BM25、向量与混合检索，内置 MCP 与 Agent 记忆。",
+          "url": "https://github.com/xerj-org/xerj",
+          "cover": "https://raw.githubusercontent.com/xerj-org/xerj/main/docs/media/demo-poster.png",
+          "author": "xerj-org",
+          "tags": [
+            "搜索",
+            "MCP",
+            "RAG"
+          ],
+          "badge": "热门",
+          "meta": "★ 25k"
+        },
+        {
+          "id": "dsh-world",
+          "kind": "github",
+          "title": "dsh-world",
+          "description": "给 DSH 陪伴角色一个会记得、会生活的世界：记忆架构、主动世界线、微信 / QQ 与多世界实例。",
+          "url": "https://github.com/chenkezhen480/dsh-world",
+          "cover": "https://raw.githubusercontent.com/chenkezhen480/dsh-world/main/.github/images/world-console.png",
+          "author": "chenkezhen480",
+          "tags": [
+            "AI 陪伴",
+            "记忆",
+            "Agent"
+          ],
+          "badge": null,
+          "meta": "★ 607"
+        },
+        {
+          "id": "drama3-studio",
+          "kind": "github",
+          "title": "Drama 3 Studio",
+          "description": "在 Windows 本地运行 Fish Audio Drama 3 的 WebUI：语音生成、音色克隆、多人对话与音频编辑。",
+          "url": "https://github.com/nkxx188/Drama3-Studio",
+          "cover": null,
+          "author": "nkxx188",
+          "tags": [
+            "语音合成",
+            "本地部署",
+            "NVIDIA"
+          ],
+          "badge": null,
+          "meta": "★ 415"
+        },
+        {
+          "id": "kensaku",
+          "kind": "github",
+          "title": "Kensaku · 本地文件搜索",
+          "description": "按记忆搜索电脑里的文件：文件名、全文、语义与截图 OCR，支持 MCP Agent 访问，隐私优先。",
+          "url": "https://github.com/yjid/kensaku",
+          "cover": "https://raw.githubusercontent.com/yjid/kensaku/master/assets/hero.png",
+          "author": "yjid",
+          "tags": [
+            "搜索",
+            "OCR",
+            "MCP",
+            "Tauri"
+          ],
+          "badge": "推荐",
+          "meta": "★ 2k"
+        },
+        {
+          "id": "jovox",
+          "kind": "github",
+          "title": "JoVox · 轻量体素生成",
+          "description": "联合分层流匹配框架，从单张图片生成 4³ → 16³ → 64³ 体素，训练与推理都很轻量。",
+          "url": "https://github.com/yuyujunjun/JoVox",
+          "cover": "https://raw.githubusercontent.com/yuyujunjun/JoVox/main/assets/ours.webp",
+          "author": "yuyujunjun",
+          "tags": [
+            "3D 生成",
+            "体素",
+            "论文"
+          ],
+          "badge": null,
+          "meta": "★ 73"
+        }
+      ]
+    },
+    {
+      "id": "bilibili-videos",
+      "title": "B 站视频",
+      "description": "手动整理的视频推荐，点击卡片在 B 站观看。",
+      "items": [
+        {
+          "id": "bv12akszieun",
+          "kind": "bilibili",
+          "title": "密码学不存在了？当AI开始降下人类看不懂的“神谕”：真相开始按权限发放。",
+          "description": "喵工智能KONG · AI 与密码学漫谈。",
+          "url": "https://www.bilibili.com/video/BV12AksziEuN",
+          "cover": "https://i0.hdslb.com/bfs/archive/55c7aded48a4dade16f0e4a1cd722a4296b9dfa8.jpg",
+          "author": "喵工智能KONG",
+          "tags": [
+            "AI",
+            "密码学",
+            "播客"
+          ],
+          "badge": null,
+          "meta": "17:18 · 8.9万播放"
+        },
+        {
+          "id": "bv1a5yzzves7",
+          "kind": "bilibili",
+          "title": "大小姐驾到《千问GO》！",
+          "description": "千问APP · 千问 GO 宣传短片。",
+          "url": "https://www.bilibili.com/video/BV1A5yzzVEs7",
+          "cover": "https://i0.hdslb.com/bfs/archive/3ac0f1903c911f1fdc4e1694e773acce118d8895.jpg",
+          "author": "千问APP",
+          "tags": [
+            "千问",
+            "AI",
+            "短片"
+          ],
+          "badge": "热门",
+          "meta": "03:09 · 271.4万播放"
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "title": "常用链接",
+      "description": "文档、反馈与社区入口。",
+      "items": [
+        {
+          "id": "docs",
+          "kind": "web",
+          "title": "PZManager 文档",
+          "description": "安装、启动、模组与设置说明。",
+          "url": "https://pzm.sanyec.top/docs.html",
+          "cover": null,
+          "author": null,
+          "tags": [
+            "文档"
+          ],
+          "badge": null,
+          "meta": null
+        },
+        {
+          "id": "issues",
+          "kind": "web",
+          "title": "问题反馈",
+          "description": "在 GitHub Issues 反馈 bug 或提建议。",
+          "url": "https://github.com/sanyectop/pzmanager-main/issues",
+          "cover": null,
+          "author": null,
+          "tags": [
+            "反馈"
+          ],
+          "badge": null,
+          "meta": null
+        }
+      ]
+    }
+  ]
+}

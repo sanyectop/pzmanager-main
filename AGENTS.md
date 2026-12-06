@@ -23,13 +23,15 @@ The public website (https://pzm.sanyec.top) lives in this repo at `docs/promo/re
 
 - `index.html` — landing page: top nav, hero with download buttons (GitHub Releases / 123 云盘), feature grid, footer. Shows the current release version in `.dl-note` — bump it together with `package.json` / `tauri.conf.json` on every release.
 - `docs.html` — user documentation page.
+- `recommend.html` — UP 推荐 / 广告页（`/recommend`）：顶部推广位，下方按分组展示 GitHub 工具、B 站视频与常用链接。
+- `recommend.json` — `recommend.html` 与启动器「资源中心 › UP 推荐」共用的数据源（`https://pzm.sanyec.top/recommend.json`）。**手动更新**，改完重新上传站点即可（`_headers` 设了 60 秒缓存 + CORS）。启动器侧地址在 `src-tauri/src/recommend.rs`：debug / `tauri:dev` 用 `http://127.0.0.1:10002/recommend.json`（Vite 中间件直接映射本文件，改完刷新即可），release 构建用上面的公网地址。
 - `pzm-logo.png` — site logo; `shots/` — launcher screenshots used by the hero.
 - `developer.png` — the author avatar (叁葉), same file as the launcher's `public/avatars/developer.png`; keep both in sync when the avatar changes.
 - Author support link: 爱发电 https://ifdian.net/a/sanyee (username 叁葉). Present in the top nav, as a `.support-strip` banner under the hero downloads, and in the footer — keep it prominent but out of the body content.
 - The Steam API relay (`steam-relay(服务端请勿上传)/server.js`, deployed separately) links back to this site and mimics its aurora style; the relay is NOT part of the website.
-- `?wall=true` query parameter (all three pages): embedded/chrome-less view — hides the top nav, TOC and footer, renders the content single-column. Used when the launcher displays site pages in its own webview. The flag is read in a head script before first paint (`<html data-wall="true">`) so nothing flashes.
-- Deployment is manual (static files). Local preview: open `index.html` directly in a browser.
-- `policy.html` — privacy policy (隐私协议): effective date at the top, linked from the footers of index/docs. Update it together with the release notes when data behavior changes (update check, Steam relay, feedback upload).
+- `?wall=true` query parameter (all site pages): embedded/chrome-less view — hides the top nav, TOC and footer, renders the content single-column. Used when the launcher displays site pages in its own webview. The flag is read in a head script before first paint (`<html data-wall="true">`) so nothing flashes.
+- Deployment is manual (static files). Local preview: open `index.html` directly in a browser（`recommend.html` 读 JSON，纯 `file://` 打开会被浏览器拦截，改用任意静态服务器预览）。
+- `policy.html` — privacy policy (隐私协议): effective date at the top, linked from the footers of index/docs. Update it together with the release notes when data behavior changes (update check, Steam relay, feedback upload, UP 推荐数据请求).
 - 不要上传任何带有请勿上传字样的文件夹和文件
 
 ## Overlay DLL (pz_overlay) — rebuild after every source change

@@ -282,6 +282,12 @@ pub(crate) struct FastLaunchSaveResult {
 
 #[cfg(windows)]
 pub(crate) fn project_zomboid_install_path() -> Option<PathBuf> {
+    // 自定义游戏路径优先：开关打开时所有依赖游戏目录的功能都以它为准。
+    // 目录被移走时也返回配置的路径，让启动报明确的"目录不存在"，
+    // 而不是悄悄回落到 Steam 里另一份游戏。
+    if let Some(custom) = configured_custom_game_path() {
+        return Some(PathBuf::from(custom));
+    }
     let roots = steam_roots();
     let libraries = all_libraries_from_roots(&roots);
     libraries

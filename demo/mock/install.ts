@@ -88,10 +88,17 @@ let nextResourceRid = 1;
 
 async function dialogOpen(args: InvokeArgs): Promise<string | string[] | null> {
   await delay(350);
-  const filters = (args.filters as Array<{ extensions?: string[] }> | undefined) ?? [];
+  // @tauri-apps/plugin-dialog 把选项放在 { options } 里；直接读顶层会让
+  // 所有目录选择都落到默认图片路径。两种形状都兼容。
+  const options = (args.options as InvokeArgs | undefined) ?? args;
+  const filters = (options.filters as Array<{ extensions?: string[] }> | undefined) ?? [];
   const extensions = filters.flatMap((filter) => filter.extensions ?? []);
-  if (args.directory) {
-    return String(args.title ?? "").includes("备份") ? "D:\\PZManager\\versions" : "D:\\PZManager\\Shaderpacks";
+  const title = String(options.title ?? args.title ?? "");
+  if (options.directory) {
+    if (title.includes("Project Zomboid")) {
+      return "D:\\Games\\ProjectZomboid";
+    }
+    return title.includes("备份") ? "D:\\PZManager\\versions" : "D:\\PZManager\\Shaderpacks";
   }
   if (extensions.includes("dll")) {
     return "C:\\Users\\Demo\\pzmanager\\overlay-dll\\target\\x86_64-pc-windows-msvc\\release\\pz_overlay.dll";
@@ -101,7 +108,7 @@ async function dialogOpen(args: InvokeArgs): Promise<string | string[] | null> {
       "C:\\Users\\Demo\\Downloads\\ComplementaryShaders_v4.7.2.zip",
       "C:\\Users\\Demo\\Downloads\\BSL_v8.2.01.zip",
     ];
-    return args.multiple ? paths : paths[0];
+    return options.multiple ? paths : paths[0];
   }
   return "C:\\Users\\Demo\\Pictures\\壁纸-演示.jpg";
 }

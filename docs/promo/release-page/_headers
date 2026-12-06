@@ -1,0 +1,15 @@
+# Cloudflare Pages 响应头（站点发布根目录 = docs/promo/release-page/）
+# 推荐数据由站点手动维护：短缓存，改完最多 1 分钟生效；允许跨域读取，方便启动器
+# 与其它工具直接消费这份 JSON。
+/recommend.json
+  Cache-Control: public, max-age=60
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+
+# UP 推荐页本身不缓存，避免用户看到旧版本页面结构。
+/recommend.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+# 推荐页的广告图片：文件名不变时长期缓存；换图请换文件名或清缓存。
+/ads/*
+  Cache-Control: public, max-age=86400

@@ -26,6 +26,9 @@ export function defaultSettings(): AppSettings {
   return {
     developerMode: false,
     steamAccountHidden: false,
+    upRecommendHidden: false,
+    customDisplayName: null,
+    customAvatarPath: null,
     backgroundPath: null,
     wallpaperEffect: { mode: "auto", dayOfYear: null, timeMinutes: null, pinned: false, pinnedAt: null, autoContrast: true },
     shaderDownloadUrl: null,
@@ -52,6 +55,8 @@ export function defaultSettings(): AppSettings {
     pauseMusicOnLaunch: true,
     shaderpackOverrideEnabled: false,
     launchFromGameFiles: false,
+    customGamePathEnabled: false,
+    customGamePath: null,
     aggressiveMemoryClean: false,
     steamRelayMode: "auto",
     steamRelayBase: null,
@@ -380,6 +385,9 @@ export const news = buildNews();
 export const detection = {
   profile: { steamId: STEAM_ID, accountName: ACCOUNT_NAME, personaName: PERSONA_NAME },
   installPath: INSTALL_PATH,
+  steamInstallPath: INSTALL_PATH,
+  customGamePath: null as string | null,
+  customGamePathEnabled: false,
   workshopPath: WORKSHOP_PATH,
   zombieBuddy: { available: true, installed: true, sourcePath: `${WORKSHOP_PATH}\\3619862853`, missingComponents: [] as string[] },
   pzOptimization: {

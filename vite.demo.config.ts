@@ -4,7 +4,7 @@
  */
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,11 +36,77 @@ function demoRewrite(): Plugin {
   };
 }
 
+/** 演示里的推荐广告图：dev 直接读站点 ads/ 目录；build 时把图片一起放进 demo/ads/，
+ *  这样在线演示（挂在 /demo/ 下）里的相对路径 ads/0play.jpg 也能加载。 */
+function demoRecommendAssets(): Plugin {
+  const adsRoot = resolve(releasePage, "ads");
+  const imageTypes: Record<string, string> = {
+    gif: "image/gif",
+    jpeg: "image/jpeg",
+    jpg: "image/jpeg",
+    png: "image/png",
+    svg: "image/svg+xml",
+    webp: "image/webp",
+  };
+  return {
+    name: "demo-recommend-assets",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          next();
+          return;
+        }
+        const pathname = (request.url ?? "").split("?")[0];
+        if (!pathname.startsWith("/ads/")) {
+          next();
+          return;
+        }
+        const name = pathname.slice("/ads/".length);
+        const extension = name.split(".").pop()?.toLowerCase() ?? "";
+        if (
+          !name ||
+          !(extension in imageTypes) ||
+          name.includes("..") ||
+          name.includes("\\")
+        ) {
+          next();
+          return;
+        }
+        const file = resolve(adsRoot, name);
+        if (!file.startsWith(adsRoot)) {
+          next();
+          return;
+        }
+        try {
+          const body = readFileSync(file);
+          response.statusCode = 200;
+          response.setHeader("Content-Type", imageTypes[extension]);
+          response.setHeader("Cache-Control", "no-store");
+          response.end(request.method === "HEAD" ? undefined : body);
+        } catch {
+          next();
+        }
+      });
+    },
+    buildStart() {
+      for (const name of readdirSync(adsRoot)) {
+        const extension = name.split(".").pop()?.toLowerCase() ?? "";
+        if (!(extension in imageTypes)) continue;
+        this.emitFile({
+          type: "asset",
+          fileName: `ads/${name}`,
+          source: readFileSync(resolve(adsRoot, name)),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root: demoRoot,
   base: "./",
   publicDir: resolve(here, "public"),
-  plugins: [demoRewrite(), react()],
+  plugins: [demoRewrite(), react(), demoRecommendAssets()],
   server: { port: 10010, strictPort: true, host: "127.0.0.1" },
   build: {
     outDir,

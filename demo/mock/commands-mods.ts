@@ -35,7 +35,15 @@ function reorderLuaMods(): void {
 export const modCommands: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
   detect_project_zomboid: async () => {
     await delay(500 + Math.random() * 400);
-    return detection;
+    const customEnabled = Boolean(settings.customGamePathEnabled);
+    return {
+      ...detection,
+      installPath:
+        customEnabled && settings.customGamePath ? settings.customGamePath : detection.installPath,
+      steamInstallPath: detection.installPath,
+      customGamePath: settings.customGamePath ?? null,
+      customGamePathEnabled: customEnabled,
+    };
   },
 
   list_lua_mods: async () => {

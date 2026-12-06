@@ -256,6 +256,7 @@ pub(crate) fn zombie_buddy_status(
     game_path: Option<&Path>,
     source_path: Option<&Path>,
     steam_configs: &[PathBuf],
+    steam_required: bool,
 ) -> ZombieBuddyStatus {
     let mut missing_components = Vec::new();
     let available = source_path.is_some_and(zombie_buddy_source_has_files);
@@ -282,14 +283,18 @@ pub(crate) fn zombie_buddy_status(
             missing_components.push("ProjectZomboid64.bat".to_string());
         }
 
-        let steam_ready = !steam_configs.is_empty()
-            && steam_configs.iter().all(|path| {
-                fs::read_to_string(path)
-                    .map(|content| steam_config_has_both(&content))
-                    .unwrap_or(false)
-            });
-        if !steam_ready {
-            missing_components.push("Steam LaunchOptions".to_string());
+        // 自定义游戏路径（离线启动）下不经过 Steam，没有启动项可写，
+        // 此时只要求 JSON / BAT 里的 agent 就绪。
+        if steam_required {
+            let steam_ready = !steam_configs.is_empty()
+                && steam_configs.iter().all(|path| {
+                    fs::read_to_string(path)
+                        .map(|content| steam_config_has_both(&content))
+                        .unwrap_or(false)
+                });
+            if !steam_ready {
+                missing_components.push("Steam LaunchOptions".to_string());
+            }
         }
     } else {
         missing_components.push("Project Zomboid 安装目录".to_string());
@@ -499,15 +504,17 @@ pub(crate) fn install_zombie_buddy_at_paths(
     game_path: &Path,
     source_path: &Path,
     steam_configs: &[PathBuf],
+    steam_required: bool,
 ) -> Result<ZombieBuddyInstallResult, String> {
     if !game_path.is_dir() {
         return Err("Project Zomboid 安装目录不存在".to_string());
     }
-    if steam_configs.is_empty() {
+    if steam_required && steam_configs.is_empty() {
         return Err("找不到 Steam localconfig.vdf".to_string());
     }
 
-    let before = zombie_buddy_status(Some(game_path), Some(source_path), steam_configs);
+    let before =
+        zombie_buddy_status(Some(game_path), Some(source_path), steam_configs, steam_required);
     if before.installed {
         return Ok(ZombieBuddyInstallResult {
             changed: false,
@@ -713,6 +720,17 @@ pub(crate) fn install_zombie_buddy() -> Result<ZombieBuddyInstallResult, String>
 
     #[cfg(windows)]
     {
+        // 自定义游戏路径：不经过 Steam，只把 agent 写进游戏目录的 JSON / BAT。
+        if crate::custom_game_path_active() {
+            let game_path = crate::custom_game_install_path()
+                .ok_or_else(|| "自定义游戏路径不存在，请到「支持库 › 游戏目录」检查设置".to_string())?;
+            let libraries = all_libraries_from_roots(&steam_roots());
+            let source_path = zombie_buddy_source_from_libraries(&libraries)
+                .filter(|path| zombie_buddy_source_has_files(path))
+                .ok_or_else(|| "找不到 ZombieBuddy Workshop 文件，请先在 Steam 创意工坊订阅并下载".to_string())?;
+            return install_zombie_buddy_at_paths(&game_path, &source_path, &[], false);
+        }
+
         let roots = steam_roots();
         for steam_root in roots {
             let profile = steam_profile_from_root(&steam_root);
@@ -741,6 +759,7 @@ pub(crate) fn install_zombie_buddy() -> Result<ZombieBuddyInstallResult, String>
                 Path::new(&game_path),
                 &source_path,
                 &steam_configs,
+                true,
             );
         }
 
@@ -803,11 +822,9 @@ pub(crate) fn install_pz_optimization_impl(force: bool) -> Result<PzOptimization
     {
         let roots = steam_roots();
         let libraries = all_libraries_from_roots(&roots);
-        let game_path = libraries
-            .iter()
-            .find_map(|library| game_path_from_library(library))
+        // 自定义游戏路径优先：PZ Optimization 只装进当前生效的游戏目录。
+        let game_path = crate::project_zomboid_install_path()
             .ok_or_else(|| "找不到 Project Zomboid 安装目录".to_string())?;
-        let game_path = PathBuf::from(game_path);
         let status = pz_optimization_status(Some(&game_path), &libraries);
 
         if status.installed
@@ -921,11 +938,8 @@ pub(crate) fn uninstall_pz_optimization() -> Result<PzOptimizationUninstallResul
 
         let roots = steam_roots();
         let libraries = all_libraries_from_roots(&roots);
-        let game_path = libraries
-            .iter()
-            .find_map(|library| game_path_from_library(library))
+        let game_path = crate::project_zomboid_install_path()
             .ok_or_else(|| "找不到 Project Zomboid 安装目录".to_string())?;
-        let game_path = PathBuf::from(game_path);
         let status = pz_optimization_status(Some(&game_path), &libraries);
 
         if !status.installed {
@@ -1012,20 +1026,20 @@ pub(crate) fn configure_viewpoint_three_d() -> Result<ZombieBuddyInstallResult, 
     {
         let roots = steam_roots();
         let libraries = all_libraries_from_roots(&roots);
-        let Some(game_path) = libraries
-            .iter()
-            .find_map(|library| game_path_from_library(library))
-        else {
+        let Some(game_path) = crate::project_zomboid_install_path() else {
             return Err("找不到 Project Zomboid 安装目录".to_string());
         };
 
+        // 自定义游戏路径下不写 Steam 启动项（没有 Steam 登录 / 启动）。
         let mut steam_configs = Vec::new();
-        for root in &roots {
-            let profile = steam_profile_from_root(root);
-            steam_configs.extend(steam_config_paths(root, profile.as_ref()));
+        if !crate::custom_game_path_active() {
+            for root in &roots {
+                let profile = steam_profile_from_root(root);
+                steam_configs.extend(steam_config_paths(root, profile.as_ref()));
+            }
+            steam_configs.sort();
+            steam_configs.dedup();
         }
-        steam_configs.sort();
-        steam_configs.dedup();
 
         let needs_steam_update = steam_configs.iter().try_fold(false, |needs_update, path| {
             let content = fs::read_to_string(path)
@@ -1037,6 +1051,6 @@ pub(crate) fn configure_viewpoint_three_d() -> Result<ZombieBuddyInstallResult, 
             return Err("请先退出 Steam，再配置 Project Viewpoint 3D 模组".to_string());
         }
 
-        configure_viewpoint_three_d_at_paths(Path::new(&game_path), &libraries, &steam_configs)
+        configure_viewpoint_three_d_at_paths(&game_path, &libraries, &steam_configs)
     }
 }

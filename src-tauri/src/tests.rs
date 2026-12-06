@@ -18,7 +18,8 @@ use super::{
     mod_loader_policy_agent, mod_marker_event, mod_poster_path, mod_progress_units,
     normalize_blur_strength, normalize_font_contrast, normalize_font_family,
     normalize_font_scale, normalize_mod_loader_scheme, normalize_translation_engine,
-    normalize_translation_language, DEFAULT_TRANSLATION_ENGINE,
+    normalize_translation_language, normalize_custom_display_name, valid_custom_game_path,
+    DEFAULT_TRANSLATION_ENGINE,
     clamp_window_height, clamp_window_width, order_mod_ids_by_requires,
     normalize_overlay_background_color,
     parse_default_mod_ids, parse_java_mod_info, parse_lua_mod_info, parse_lua_sorting_rules,
@@ -47,6 +48,8 @@ use super::{
 use image::{GenericImageView, RgbaImage};
 use std::{fs, io::Write, path::Path};
 use zip::{write::SimpleFileOptions, ZipWriter};
+
+use super::recommend::{normalize_up_recommend_feed, UpRecommendFeed};
 
 use super::{
     apply_shaderpack_overrides_at_dir, candidate_pack_id, classify_key, default_lang_stems,
@@ -228,12 +231,17 @@ fn persists_background_and_memory_settings() {
         jar_mod_use_disk_state_on_startup: true,
         developer_mode: true,
         steam_account_hidden: true,
+        up_recommend_hidden: false,
+        custom_display_name: Some("测试玩家".to_string()),
+        custom_avatar_path: None,
         silent_memory_cleanup: true,
         silent_memory_cleanup_threshold: 85,
         clean_memory_on_launch: true,
         pause_music_on_launch: true,
         shaderpack_override_enabled: false,
         launch_from_game_files: false,
+        custom_game_path_enabled: true,
+        custom_game_path: Some("C:\\Games\\ProjectZomboid".to_string()),
         aggressive_memory_clean: true,
         wallpaper_effect: None,
         launch_music: None,
@@ -300,6 +308,98 @@ fn version_save_defaults_to_parallel_for_new_or_old_settings() {
     let reloaded = load_app_settings_at(&path).unwrap();
     assert!(!reloaded.version_parallel);
     assert!(!reloaded.version_include_mods);
+}
+
+#[test]
+fn custom_display_name_trims_caps_and_rejects_blank() {
+    assert_eq!(normalize_custom_display_name("  玩家  "), Some("玩家".to_string()));
+    assert_eq!(normalize_custom_display_name("   "), None);
+    // 控制字符被丢掉，长度按字符（不是字节）截到上限 32。
+    assert_eq!(
+        normalize_custom_display_name("A\nB\tC"),
+        Some("ABC".to_string())
+    );
+    let long = "很".repeat(40);
+    assert_eq!(
+        normalize_custom_display_name(&long).unwrap().chars().count(),
+        32
+    );
+}
+
+#[test]
+fn custom_game_path_requires_a_launcher_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path().join("ProjectZomboid");
+    fs::create_dir_all(&game).unwrap();
+    assert!(!valid_custom_game_path(&game));
+    assert!(!valid_custom_game_path(&temp.path().join("missing")));
+    fs::write(game.join("ProjectZomboid64.exe"), b"").unwrap();
+    assert!(valid_custom_game_path(&game));
+}
+
+#[test]
+fn up_recommend_feed_drops_bad_links_and_defaults_missing_fields() {
+    let feed: UpRecommendFeed = serde_json::from_str(
+        r#"{
+          "version": 1,
+          "title": "   ",
+          "subtitle": "",
+          "updatedAt": " 2026-12-06 ",
+          "ads": [
+            {"id": "ok", "title": " 广告 ", "description": "说明", "url": "https://example.com", "badge": "广告", "accent": "BLUE"},
+            {"id": "bad", "title": "坏链接", "url": "javascript:alert(1)"},
+            {"id": "empty", "title": "  ", "url": "https://example.com"}
+          ],
+          "groups": [
+            {"id": "tools", "title": "", "items": [
+              {"id": "a", "title": "工具", "url": "https://example.com", "kind": "  ", "tags": [" 标签 ", "", "x"], "cover": "ftp://example.com/a.png"},
+              {"id": "bad", "title": "坏", "url": "not-a-url"}
+            ]},
+            {"id": "empty", "title": "空组", "items": []}
+          ]
+        }"#,
+    )
+    .unwrap();
+
+    let normalized = normalize_up_recommend_feed(feed, None);
+    assert_eq!(normalized.title, "UP 推荐");
+    assert_eq!(normalized.subtitle, "工具、视频与创作者内容推荐");
+    assert_eq!(normalized.updated_at, "2026-12-06");
+    // 坏 URL / 空标题的广告被丢掉，accent 统一小写。
+    assert_eq!(normalized.ads.len(), 1);
+    assert_eq!(normalized.ads[0].title, "广告");
+    assert_eq!(normalized.ads[0].accent.as_deref(), Some("blue"));
+    // 没有合法条目的组整组消失；空标题组回落「推荐」；kind 默认 web；非 http 封面被丢弃。
+    assert_eq!(normalized.groups.len(), 1);
+    assert_eq!(normalized.groups[0].title, "推荐");
+    assert_eq!(normalized.groups[0].items.len(), 1);
+    let item = &normalized.groups[0].items[0];
+    assert_eq!(item.kind, "web");
+    assert_eq!(item.tags, vec!["标签", "x"]);
+    assert!(item.cover.is_none());
+}
+
+#[test]
+fn up_recommend_images_resolve_relative_to_the_feed() {
+    let feed: UpRecommendFeed = serde_json::from_str(
+        r#"{
+          "ads": [{"title": "广告", "url": "https://example.com", "image": "ads/banner.jpg"}],
+          "groups": [{"title": "工具", "items": [
+            {"title": "A", "url": "https://example.com", "cover": "ads/a.png"}
+          ]}]
+        }"#,
+    )
+    .unwrap();
+    let normalized =
+        normalize_up_recommend_feed(feed, Some("https://pzm.sanyec.top/recommend.json"));
+    assert_eq!(
+        normalized.ads[0].image.as_deref(),
+        Some("https://pzm.sanyec.top/ads/banner.jpg")
+    );
+    assert_eq!(
+        normalized.groups[0].items[0].cover.as_deref(),
+        Some("https://pzm.sanyec.top/ads/a.png")
+    );
 }
 
 #[test]
@@ -2148,7 +2248,7 @@ fn installs_both_targets_and_creates_a_backup() {
     .unwrap();
 
     let result =
-        install_zombie_buddy_at_paths(&game, &source, &[steam_config.clone()]).unwrap();
+        install_zombie_buddy_at_paths(&game, &source, &[steam_config.clone()], true).unwrap();
 
     assert!(result.changed);
     assert!(game.join("zbNative.dll").is_file());
@@ -2280,7 +2380,7 @@ fn detects_existing_install_without_workshop_source() {
     )
     .unwrap();
 
-    let status = zombie_buddy_status(Some(&game), None, &[steam_config]);
+    let status = zombie_buddy_status(Some(&game), None, &[steam_config], true);
 
     assert!(status.installed);
     assert!(!status.available);
@@ -2364,7 +2464,7 @@ fn invalid_steam_config_does_not_partially_install_files() {
     fs::write(game.join("ProjectZomboid64.bat"), "start game\r\n").unwrap();
     fs::write(&steam_config, "not a valid Steam VDF").unwrap();
 
-    let result = install_zombie_buddy_at_paths(&game, &source, &[steam_config]);
+    let result = install_zombie_buddy_at_paths(&game, &source, &[steam_config], true);
 
     assert!(result.is_err());
     assert!(!game.join("zbNative.dll").exists());
@@ -2410,7 +2510,7 @@ fn installed_loader_is_reported_as_already_installed_without_source_files() {
     .unwrap();
 
     let result =
-        install_zombie_buddy_at_paths(&game, &missing_source, &[steam_config]).unwrap();
+        install_zombie_buddy_at_paths(&game, &missing_source, &[steam_config], true).unwrap();
 
     assert!(result.already_installed);
     assert!(!result.changed);

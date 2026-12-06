@@ -51,6 +51,26 @@ const systemCommands: Record<string, (args: Record<string, unknown>) => Promise<
   save_developer_mode: async (args) => { settings.developerMode = Boolean(args.enabled); },
   save_native_titlebar: async (args) => { settings.nativeTitlebar = Boolean(args.enabled); },
   save_steam_account_hidden: async (args) => { settings.steamAccountHidden = Boolean(args.hidden); },
+  save_up_recommend_hidden: async (args) => { settings.upRecommendHidden = Boolean(args.hidden); },
+  save_custom_display_name: async (args) => {
+    const name = String(args.name ?? "").trim().slice(0, 32);
+    settings.customDisplayName = name || null;
+    return settings.customDisplayName;
+  },
+  save_custom_avatar: async (args) => {
+    const sourcePath = String(args.sourcePath ?? "").trim();
+    settings.customAvatarPath = sourcePath || null;
+    return settings.customAvatarPath;
+  },
+  read_custom_avatar: async () => screenshotPng("custom-avatar"),
+  save_custom_game_path: async (args) => {
+    const enabled = Boolean(args.enabled);
+    const path = String(args.path ?? "").trim();
+    if (enabled && !path) throw new Error("请先选择 Project Zomboid 游戏目录");
+    settings.customGamePathEnabled = enabled;
+    settings.customGamePath = path || null;
+    return { enabled, path: settings.customGamePath ?? "" };
+  },
   save_translation_language: async (args) => { settings.translationLanguage = String(args.language ?? "zh-CN"); },
   save_translation_engine: async (args) => { settings.translationEngine = String(args.engine ?? "google"); },
   save_font_contrast: async (args) => { settings.fontContrast = Number(args.value ?? 0); },

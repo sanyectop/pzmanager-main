@@ -2,3 +2,8 @@
 # 演示页位于子目录 demo/。把无斜杠的 /demo 永久重定向到 /demo/，
 # 这样页面里的相对资源路径（./assets、./app.html）才能正确解析到 /demo/ 下。
 /demo    /demo/    308
+
+# UP 推荐页：/recommend 重写到 recommend.html；带斜杠的 /recommend/ 先重定向到
+# /recommend，保证页面里的相对路径 ./recommend.json 解析成 /recommend.json。
+/recommend     /recommend.html    200
+/recommend/    /recommend         308

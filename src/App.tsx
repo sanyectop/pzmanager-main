@@ -207,6 +207,7 @@ import {
   shouldReportSessionEnd,
 } from "./sessionEnd";
 import { BackgroundMenu } from "./components/backgrounds";
+import { LaunchAccountPanel } from "./components/accountProfile";
 import { ConfirmDialog, type ConfirmRequest } from "./components/confirm";
 import { Pagination } from "./components/pagination";
 import { LaunchMusicControls, LaunchMusicProvider } from "./components/launchMusic";
@@ -238,6 +239,7 @@ import { ShaderpackConfigDialog } from "./components/shaderpackConfig";
 import { ModPackNameDialog, ModVersionDialog, ModVersionTimeline, PzOptRestoreWarningDialog, VersionNameDialog, VersionRenameDialog, VersionStoreDriveDialog } from "./components/version";
 import { NotificationConsole, TaskArrivalFlight, TaskCenterPanel, ToastViewport } from "./components/tasks";
 import { ResourceDownloadBrowser, WorkshopDropdown, WorkshopTagPicker, WorkshopTagSelectionSummary } from "./components/workshop";
+import { UpRecommendPage } from "./components/recommend";
 import { WindowTitlebar, useDialogAutoHeight } from "./components/shell";
 
 /** 当前构建的内测信息：版本号写成 `x.y.z-devbuild.<构建号>` 时才有（见 pytools/version_manager.py）。 */
@@ -410,6 +412,18 @@ function App() {
   /** 「从游戏文件启动（离线）」：勾选后「启动游戏」不经 Steam（默认关）。 */
   const [launchFromGameFiles, setLaunchFromGameFiles] = useState(false);
   const [launchFromGameFilesSaving, setLaunchFromGameFilesSaving] = useState(false);
+  /** 「自定义游戏路径」：开启后以 customGamePath 为准，并强制离线启动（禁用 Steam 登录/启动）。 */
+  const [customGamePathEnabled, setCustomGamePathEnabled] = useState(false);
+  const [customGamePath, setCustomGamePath] = useState("");
+  const [customGamePathSaving, setCustomGamePathSaving] = useState(false);
+  /** 启动页账户：显示名 / 头像（null = 用 Steam 默认/首字母头像）。 */
+  const [customDisplayName, setCustomDisplayName] = useState<string | null>(null);
+  const [customAvatarPath, setCustomAvatarPath] = useState<string | null>(null);
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
+  const [customProfileSaving, setCustomProfileSaving] = useState(false);
+  /** 「通用 › 资源中心」：隐藏 UP 推荐入口（默认显示）。 */
+  const [upRecommendHidden, setUpRecommendHidden] = useState(false);
+  const [upRecommendHiddenSaving, setUpRecommendHiddenSaving] = useState(false);
   /** 「启动器接管光影管理」：关闭时启动游戏不覆写光影配置文件（默认关）。 */
   const [shaderpackOverrideEnabled, setShaderpackOverrideEnabled] = useState(false);
   const [shaderpackOverrideSaving, setShaderpackOverrideSaving] = useState(false);
@@ -1118,6 +1132,24 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     } catch (error: unknown) {
       setSteamAccountHidden(previous);
       showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
+
+  /** 「通用 › 资源中心」：关闭后资源中心不再显示 UP 推荐入口，也不再请求推荐数据。 */
+  async function updateUpRecommendHidden(hidden: boolean) {
+    const previous = upRecommendHidden;
+    setUpRecommendHidden(hidden);
+    setUpRecommendHiddenSaving(true);
+    try {
+      await invoke("save_up_recommend_hidden", { hidden });
+      if (hidden && resourceCenterPage === "upRecommend") {
+        setResourceCenterPage("workshop");
+      }
+    } catch (error: unknown) {
+      setUpRecommendHidden(previous);
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setUpRecommendHiddenSaving(false);
     }
   }
 
@@ -2623,6 +2655,119 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
   }
 
+  /** 「自定义游戏路径」：保存开关与目录；成功后刷新探测，让启动按钮/支持库立即跟上。 */
+  async function saveCustomGamePath(enabled: boolean, path: string): Promise<boolean> {
+    setCustomGamePathSaving(true);
+    try {
+      const result = await invoke<{ enabled: boolean; path: string }>("save_custom_game_path", {
+        enabled,
+        path,
+      });
+      setCustomGamePathEnabled(result.enabled);
+      setCustomGamePath(result.path);
+      await refreshDetection().catch(() => undefined);
+      showToast(
+        result.enabled
+          ? "已启用自定义游戏路径：启动游戏不再经过 Steam。"
+          : "已关闭自定义游戏路径，恢复 Steam 探测。",
+        "success",
+      );
+      return true;
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    } finally {
+      setCustomGamePathSaving(false);
+    }
+  }
+
+  /** 选择自定义游戏目录：选完立即启用（取消 = 开关保持原状）。 */
+  async function chooseCustomGamePathDirectory() {
+    try {
+      const selected = await open({
+        title: "选择 Project Zomboid 游戏目录",
+        directory: true,
+        multiple: false,
+      });
+      if (typeof selected !== "string" || !selected.trim()) {
+        return;
+      }
+      await saveCustomGamePath(true, selected);
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
+
+  /** 自定义游戏路径开关：还没有路径时先让用户选目录；已有路径直接启用。 */
+  async function toggleCustomGamePath(enabled: boolean) {
+    if (enabled) {
+      if (customGamePath.trim()) {
+        await saveCustomGamePath(true, customGamePath);
+      } else {
+        await chooseCustomGamePathDirectory();
+      }
+      return;
+    }
+    await saveCustomGamePath(false, customGamePath);
+  }
+
+  /** 「恢复自动检测」：关闭并清空自定义路径。 */
+  async function clearCustomGamePath() {
+    await saveCustomGamePath(false, "");
+  }
+
+  /** 启动页账户头像：选图 → 后端复制进 .pzmanager/avatar → 立即落盘。 */
+  async function chooseCustomAvatar() {
+    try {
+      const selected = await open({
+        title: "选择账户头像",
+        multiple: false,
+        filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }],
+      });
+      if (typeof selected !== "string" || !selected.trim()) {
+        return;
+      }
+      setCustomProfileSaving(true);
+      const saved = await invoke<string | null>("save_custom_avatar", { sourcePath: selected });
+      setCustomAvatarPath(saved ?? null);
+      showToast("头像已更新。", "success");
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setCustomProfileSaving(false);
+    }
+  }
+
+  /** 恢复默认头像：清掉自定义头像设置。 */
+  async function resetCustomAvatar() {
+    setCustomProfileSaving(true);
+    try {
+      await invoke("save_custom_avatar", { sourcePath: "" });
+      setCustomAvatarPath(null);
+      showToast("已恢复默认头像。", "success");
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setCustomProfileSaving(false);
+    }
+  }
+
+  /** 启动页账户显示名：空串 = 恢复 Steam 默认名；成功后返回 true 便于弹窗关闭。 */
+  async function saveCustomDisplayName(name: string): Promise<boolean> {
+    setCustomProfileSaving(true);
+    try {
+      const saved = await invoke<string | null>("save_custom_display_name", { name });
+      setCustomDisplayName(saved);
+      showToast(saved ? "用户名已更新。" : "已恢复默认用户名。", "success");
+      return true;
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    } finally {
+      setCustomProfileSaving(false);
+    }
+  }
+
   /** 「启动器接管光影管理」：只落盘；启动时由后端判断要不要覆写。 */
   async function updateShaderpackOverrideEnabled(enabled: boolean): Promise<boolean> {
     const previous = shaderpackOverrideEnabled;
@@ -3182,6 +3327,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setPrivacyConsentedVersion(settingsResult.value.privacyConsentedVersion ?? null);
           developerModeRef.current = Boolean(settingsResult.value.developerMode);
           setSteamAccountHidden(Boolean(settingsResult.value.steamAccountHidden));
+          setUpRecommendHidden(Boolean(settingsResult.value.upRecommendHidden));
           const loadedTranslationLanguage = settingsResult.value.translationLanguage ?? DEFAULT_TRANSLATION_LANGUAGE;
           setTranslationLanguage(loadedTranslationLanguage);
           setTranslatorLanguage(loadedTranslationLanguage);
@@ -3233,6 +3379,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           pauseMusicOnLaunchRef.current = pauseMusic;
           setShaderpackOverrideEnabled(Boolean(settingsResult.value.shaderpackOverrideEnabled));
           setLaunchFromGameFiles(Boolean(settingsResult.value.launchFromGameFiles));
+          setCustomGamePathEnabled(Boolean(settingsResult.value.customGamePathEnabled));
+          setCustomGamePath(settingsResult.value.customGamePath ?? "");
+          setCustomDisplayName(settingsResult.value.customDisplayName ?? null);
+          setCustomAvatarPath(settingsResult.value.customAvatarPath ?? null);
           setAutoJoinEnabled(Boolean(settingsResult.value.autoJoinEnabled));
           setAutoJoinTarget(settingsResult.value.autoJoinTarget ?? "");
           setAutoJoinPassword(settingsResult.value.autoJoinPassword ?? "");
@@ -3399,6 +3549,35 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     };
   }, [backgroundPath]);
 
+  // 启动页自定义头像：后端只允许读 .pzmanager/avatar 里的图片，转成 object URL 渲染。
+  useEffect(() => {
+    if (!customAvatarPath) {
+      setCustomAvatarUrl(null);
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    invoke<ArrayBuffer>("read_custom_avatar")
+      .then((bytes) => {
+        if (!active) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(new Blob([bytes]));
+        setCustomAvatarUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) {
+          setCustomAvatarUrl(null);
+        }
+      });
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [customAvatarPath]);
+
   useEffect(() => {
     void refreshMedia();
   }, []);
@@ -3419,6 +3598,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       void loadWorkshop(workshopFilters);
     }
   }, [activePage, resourceCenterPage]);
+
+  // 「通用 › 资源中心」关闭 UP 推荐后，若当前停在那一页，回到创意工坊。
+  useEffect(() => {
+    if (upRecommendHidden && resourceCenterPage === "upRecommend") {
+      setResourceCenterPage("workshop");
+    }
+  }, [upRecommendHidden, resourceCenterPage]);
 
   useEffect(() => {
     Promise.allSettled([
@@ -4477,8 +4663,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   }
 
   async function launchProjectZomboid() {
-    // 启动来源由「启动设置 › 从游戏文件启动（离线）」开关决定。
-    const fromFiles = launchFromGameFiles;
+    // 启动来源由「启动设置 › 从游戏文件启动（离线）」开关决定；
+    // 自定义游戏路径下强制离线（禁用 Steam 登录/启动），与后端保持一致。
+    const fromFiles = launchFromGameFiles || customGamePathEnabled;
     setLaunchingGame(true);
     try {
       if (memoryLimitMb === null) {
@@ -6149,6 +6336,16 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             ? detection.message
             : null;
 
+  // 启动页账户：Steam 档案 → 自定义显示名 → 本地默认名；自定义头像独立于 Steam。
+  const steamProfile = detection.status === "found" ? detection.paths.profile : null;
+  const customDisplayNameValue = customDisplayName?.trim() || null;
+  const accountDisplayName = customDisplayNameValue ?? steamProfile?.personaName ?? "玩家";
+  const accountPanelVisible =
+    steamProfile !== null ||
+    customGamePathEnabled ||
+    customDisplayNameValue !== null ||
+    customAvatarPath !== null;
+
   const selectedWorkshopBackground = backgroundPath ? workshopBackgrounds.find((background) => background.path === backgroundPath && background.source === "workshop") ?? null : null;
   const selectedWorkshopName = selectedWorkshopBackground?.modName ?? selectedWorkshopBackground?.name.split(" · ", 1)[0] ?? "";
 
@@ -6187,24 +6384,22 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       )}
       <HStack className="pz-launch-bottom-actions" align="stretch" gap="3">
         <Box className={`pz-launch-account${gameWindowReady ? " pz-launch-slide-down" : ""}`} data-pz-acrylic="account">
-          {detection.status === "found" && detection.paths.profile ? (
-            <HStack align="center" gap="3" minW="0">
-              <Avatar.Root colorPalette="blue" size="md">
-                <Avatar.Fallback name={detection.paths.profile.personaName} />
-              </Avatar.Root>
-              <Box minW="0">
-                <Text color="gray.500" fontSize="xs" fontWeight="700" letterSpacing="0.08em">
-                  STEAM ACCOUNT
-                </Text>
-                <Text color="gray.800" fontSize="md" fontWeight="700" mt="1" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
-                  {detection.paths.profile.personaName}
-                </Text>
-                <Box aria-label={steamAccountHidden ? "显示 Steam 账号" : "隐藏 Steam 账号"} as="button" className={`pz-steam-id-toggle${steamAccountHidden ? " is-hidden" : ""}`} onClick={() => void updateSteamAccountHidden(!steamAccountHidden)}>
-                  <Text className="pz-steam-id-value" color="gray.500" fontSize="xs" overflowWrap="anywhere">{detection.paths.profile.accountName}</Text>
-                  <Box aria-hidden="true" className="pz-steam-id-line" />
-                </Box>
-              </Box>
-            </HStack>
+          {accountPanelVisible ? (
+            <LaunchAccountPanel
+              accountHidden={steamAccountHidden}
+              accountName={steamProfile?.accountName ?? null}
+              avatarUrl={customAvatarUrl}
+              displayName={accountDisplayName}
+              hasCustomAvatar={customAvatarPath !== null}
+              hasCustomName={customDisplayNameValue !== null}
+              isSteamProfile={steamProfile !== null}
+              onChangeAvatar={() => void chooseCustomAvatar()}
+              onChangeName={saveCustomDisplayName}
+              onResetAvatar={() => void resetCustomAvatar()}
+              onResetName={() => saveCustomDisplayName("")}
+              onToggleAccountHidden={() => void updateSteamAccountHidden(!steamAccountHidden)}
+              saving={customProfileSaving}
+            />
           ) : (
             <Text color="gray.600" fontSize="sm">
               {statusMessage ?? "正在读取本机账户信息..."}
@@ -6329,14 +6524,15 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   从游戏文件启动（离线）
                 </Text>
                 <Text color="gray.500" fontSize="xs" mt="1">
-                  勾选后点「启动游戏」不经过 Steam，直接用游戏目录自带的 JRE 启动；
-                  Steam 未运行时会把创意工坊模组联接进模组目录，保证离线也能加载。
+                  {customGamePathEnabled
+                    ? "已启用自定义游戏路径：启动始终从游戏文件进行，不再经过 Steam。"
+                    : "勾选后点「启动游戏」不经过 Steam，直接用游戏目录自带的 JRE 启动；Steam 未运行时会把创意工坊模组联接进模组目录，保证离线也能加载。"}
                 </Text>
               </Box>
               <Switch.Root
                 aria-label="从游戏文件启动（离线）"
-                checked={launchFromGameFiles}
-                disabled={launchFromGameFilesSaving}
+                checked={launchFromGameFiles || customGamePathEnabled}
+                disabled={launchFromGameFilesSaving || customGamePathEnabled}
                 onCheckedChange={(details) => void updateLaunchFromGameFiles(details.checked)}
               >
                 <Switch.HiddenInput />
@@ -6897,24 +7093,110 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </Box>
       )}
 
-      {developerMode && (
-        <Box className="pz-panel" bg="white" borderColor="gray.200" borderRadius="md" borderWidth="1px" p={{ base: "4", md: "6" }}>
-          <Stack gap="4">
-            <PathValue
-              label="Steam 安装路径"
-              value={detection.status === "found" ? detection.paths.installPath : null}
-              fallback={detection.status === "found" ? "未检测到 Project Zomboid 安装目录。" : statusMessage}
-              error={detection.status === "error"}
-            />
+      {/* 游戏目录：Steam 自动探测 + 自定义游戏路径。非开发者模式也能设置自定义路径，
+          因为非 Steam 安装的用户本来就检测不到游戏。 */}
+      <Box className="pz-panel" bg="white" borderColor="gray.200" borderRadius="md" borderWidth="1px" p={{ base: "4", md: "6" }}>
+        <Stack gap="4">
+          <HStack align="start" gap="3" justify="space-between" wrap="wrap">
+            <Box>
+              <Text color="gray.900" fontSize="lg" fontWeight="700">
+                游戏目录
+              </Text>
+              <Text color="gray.500" fontSize="xs" mt="1">
+                启动、版本与模组操作都以这里生效的游戏目录为准。
+              </Text>
+            </Box>
+            <Badge colorPalette={customGamePathEnabled ? "orange" : "gray"}>
+              {customGamePathEnabled ? "自定义路径" : "Steam 自动检测"}
+            </Badge>
+          </HStack>
+          <PathValue
+            label="Steam 安装路径"
+            value={detection.status === "found" ? detection.paths.steamInstallPath : null}
+            fallback={
+              detection.status === "found"
+                ? "未检测到 Steam 安装的 Project Zomboid。"
+                : statusMessage
+            }
+            error={detection.status === "error"}
+          />
+          {developerMode && (
             <PathValue
               label="创意工坊路径（108600）"
               value={detection.status === "found" ? detection.paths.workshopPath : null}
               fallback={detection.status === "error" ? detection.message : "未检测到创意工坊目录。"}
               error={detection.status === "error"}
             />
-          </Stack>
-        </Box>
-      )}
+          )}
+          <Box borderTopWidth="1px" borderColor="gray.200" pt="4">
+            <HStack align="center" gap="3" justify="space-between" wrap="wrap">
+              <Box flex="1" minW="240px">
+                <HStack gap="2" wrap="wrap">
+                  <Text color="gray.800" fontSize="sm" fontWeight="700">
+                    使用自定义游戏路径
+                  </Text>
+                  {customGamePathEnabled && (
+                    <Badge colorPalette="orange" size="sm">
+                      已禁用 Steam 登录 / 启动
+                    </Badge>
+                  )}
+                </HStack>
+                <Text color="gray.500" fontSize="xs" mt="1">
+                  适合非 Steam 安装或游戏目录被移动的情况。开启后启动器以自定义目录为准，
+                  点「启动游戏」直接使用游戏目录自带的 JRE 启动，不再经过 Steam。
+                </Text>
+              </Box>
+              <Switch.Root
+                aria-label="使用自定义游戏路径"
+                checked={customGamePathEnabled}
+                disabled={customGamePathSaving}
+                onCheckedChange={(details) => void toggleCustomGamePath(details.checked)}
+              >
+                <Switch.HiddenInput />
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+              </Switch.Root>
+            </HStack>
+            {customGamePath.trim() !== "" && (
+              <Box mt="3">
+                <PathValue
+                  label={customGamePathEnabled ? "自定义游戏路径" : "自定义游戏路径（未启用）"}
+                  value={customGamePath}
+                  fallback={null}
+                  error={false}
+                />
+              </Box>
+            )}
+            <HStack gap="2" mt="3" wrap="wrap">
+              <Button
+                disabled={customGamePathSaving}
+                onClick={() => void chooseCustomGamePathDirectory()}
+                size="sm"
+                variant="outline"
+              >
+                {customGamePath.trim() ? "更换游戏目录…" : "选择游戏目录…"}
+              </Button>
+              {customGamePath.trim() !== "" && (
+                <Button
+                  disabled={customGamePathSaving}
+                  onClick={() => void clearCustomGamePath()}
+                  size="sm"
+                  variant="ghost"
+                >
+                  恢复自动检测
+                </Button>
+              )}
+            </HStack>
+            {customGamePathEnabled &&
+              (detection.status !== "found" || !detection.paths.installPath) && (
+                <Text color="red.600" fontSize="xs" mt="2">
+                  自定义游戏目录当前不可用（可能被移动或删除），请重新选择。
+                </Text>
+              )}
+          </Box>
+        </Stack>
+      </Box>
     </>
   );
 
@@ -7681,6 +7963,22 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </Switch.Control>
           </Switch.Root>
         </SettingsRow>
+        <SettingsRow
+          label="显示 UP 推荐页面"
+          hint="关闭后在资源中心隐藏「UP 推荐」入口，启动器也不再请求推荐数据；其他功能不受影响。"
+        >
+          <Switch.Root
+            aria-label="显示 UP 推荐页面"
+            checked={!upRecommendHidden}
+            disabled={upRecommendHiddenSaving}
+            onCheckedChange={(details) => void updateUpRecommendHidden(!details.checked)}
+          >
+            <Switch.HiddenInput />
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch.Root>
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection title="外观">
@@ -8291,6 +8589,112 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <Text color="gray.500" fontSize="sm" mt="1">
         启动时的内存清理与启动器行为；「极速启动」等实验性开关在「实验性功能」页。
       </Text>
+
+      <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
+        <HStack align="center" gap="4" justify="space-between" wrap="wrap">
+          <Box flex="1" minW="240px">
+            <HStack gap="2" wrap="wrap">
+              <Text color="gray.800" fontSize="sm" fontWeight="700">
+                从游戏文件启动（离线）
+              </Text>
+              {customGamePathEnabled && (
+                <Badge colorPalette="orange" size="sm">
+                  已由自定义游戏路径强制开启
+                </Badge>
+              )}
+            </HStack>
+            <Text color="gray.500" fontSize="xs" mt="1">
+              {customGamePathEnabled
+                ? "已启用自定义游戏路径：启动始终从游戏文件进行，不再经过 Steam（Steam 登录 / 启动已禁用）。"
+                : "打开后点「启动游戏」不经过 Steam，直接用游戏目录自带的 JRE 启动；Steam 未运行时会自动把创意工坊模组联接进模组目录。"}
+            </Text>
+          </Box>
+          <Switch.Root
+            aria-label="从游戏文件启动（离线）"
+            checked={launchFromGameFiles || customGamePathEnabled}
+            disabled={launchFromGameFilesSaving || customGamePathEnabled}
+            onCheckedChange={(details) => void updateLaunchFromGameFiles(details.checked)}
+          >
+            <Switch.HiddenInput />
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch.Root>
+        </HStack>
+      </Box>
+
+      <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
+        <HStack align="center" gap="4" justify="space-between" wrap="wrap">
+          <Box flex="1" minW="240px">
+            <HStack gap="2" wrap="wrap">
+              <Text color="gray.800" fontSize="sm" fontWeight="700">
+                自定义游戏路径
+              </Text>
+              {customGamePathEnabled && (
+                <Badge colorPalette="orange" size="sm">
+                  已启用 · 不再经过 Steam
+                </Badge>
+              )}
+            </HStack>
+            <Text color="gray.500" fontSize="xs" mt="1">
+              适合非 Steam 安装或游戏目录被移动的情况。开启后以这里选择的目录为准，
+              点「启动游戏」直接使用游戏目录自带的 JRE 启动，不再经过 Steam。
+            </Text>
+            {customGamePath.trim() ? (
+              <Text
+                color="gray.600"
+                fontFamily="mono"
+                fontSize="xs"
+                mt="2"
+                overflowWrap="anywhere"
+              >
+                {customGamePath}
+              </Text>
+            ) : (
+              <Text color="gray.400" fontSize="xs" mt="2">
+                尚未选择游戏目录。
+              </Text>
+            )}
+            {customGamePathEnabled &&
+              (detection.status !== "found" || !detection.paths.installPath) && (
+                <Text color="red.600" fontSize="xs" mt="1">
+                  自定义游戏目录当前不可用（可能被移动或删除），请重新选择。
+                </Text>
+              )}
+            <HStack gap="2" mt="3" wrap="wrap">
+              <Button
+                disabled={customGamePathSaving}
+                onClick={() => void chooseCustomGamePathDirectory()}
+                size="xs"
+                variant="outline"
+              >
+                {customGamePath.trim() ? "更换游戏目录…" : "选择游戏目录…"}
+              </Button>
+              {customGamePath.trim() !== "" && (
+                <Button
+                  disabled={customGamePathSaving}
+                  onClick={() => void clearCustomGamePath()}
+                  size="xs"
+                  variant="ghost"
+                >
+                  恢复自动检测
+                </Button>
+              )}
+            </HStack>
+          </Box>
+          <Switch.Root
+            aria-label="使用自定义游戏路径（设置）"
+            checked={customGamePathEnabled}
+            disabled={customGamePathSaving}
+            onCheckedChange={(details) => void toggleCustomGamePath(details.checked)}
+          >
+            <Switch.HiddenInput />
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch.Root>
+        </HStack>
+      </Box>
 
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
         <HStack align="center" gap="4" justify="space-between" wrap="wrap">
@@ -10432,6 +10836,19 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           >
             开发者新闻
           </Button>
+          {!upRecommendHidden && (
+            <Button
+              aria-current={resourceCenterPage === "upRecommend" ? "page" : undefined}
+              className={`pz-resource-center-sidebar-item ${
+                resourceCenterPage === "upRecommend" ? "pz-resource-center-sidebar-item-active" : ""
+              }`}
+              onClick={() => setResourceCenterPage("upRecommend")}
+              size="sm"
+              variant="ghost"
+            >
+              UP 推荐
+            </Button>
+          )}
         </Stack>
       </Box>
       <Box className="pz-resource-center-main">
@@ -10439,6 +10856,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           workshopContent
         ) : resourceCenterPage === "developerNews" ? (
           developerNewsContent
+        ) : resourceCenterPage === "upRecommend" ? (
+          upRecommendHidden ? workshopContent : <UpRecommendPage onToast={showToast} />
         ) : (
           <ResourceDownloadBrowser
             onToast={showToast}
@@ -11701,7 +12120,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </Portal>
       )}
       {confirmRequest ? (
-        <ConfirmDialog closing={confirmClosing} onAction={settleConfirm} request={confirmRequest} />
+        <ConfirmDialog
+          closing={confirmClosing}
+          elevated={showPrivacyConsent}
+          onAction={settleConfirm}
+          request={confirmRequest}
+        />
       ) : null}
       {crashReport ? (
         <CrashReportDialog closing={crashReportClosing} onClose={closeCrashReport} report={crashReport} />
